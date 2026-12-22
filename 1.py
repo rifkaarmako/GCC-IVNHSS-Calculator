@@ -203,27 +203,24 @@ if "df_results" in st.session_state:
         with tab_curve:
             st.caption("Gunakan *scroll mouse* untuk zoom in/out dan *drag* untuk geser (pan) pada grafik.")
 
-            zoom_mode = st.radio(
-                "Skala Sumbu Y (δ)",
-                ["Otomatis (Fokus Gap Sempit)", "Penuh [0, 1]", "Manual"],
-                horizontal=True,
-            )
+            if "y_zoom_auto" not in st.session_state:
+                st.session_state["y_zoom_auto"] = False
 
-            min_d = float(df_delta_long["delta"].min())
-            max_d = float(df_delta_long["delta"].max())
-            pad = max((max_d - min_d) * 0.15, 1e-4)
+            col_z1, col_z2, _ = st.columns([1, 1, 8])
+            with col_z1:
+                if st.button("⤢", help="Skala penuh [0, 1]"):
+                    st.session_state["y_zoom_auto"] = False
+            with col_z2:
+                if st.button("🔍", help="Zoom otomatis (fokus gap sempit antar garis)"):
+                    st.session_state["y_zoom_auto"] = True
 
-            if zoom_mode == "Penuh [0, 1]":
-                y_domain = [0.0, 1.0]
-            elif zoom_mode == "Manual":
-                c_y1, c_y2 = st.columns(2)
-                with c_y1:
-                    y_low = st.number_input("Batas Bawah δ", value=max(0.0, min_d - pad), format="%.6f")
-                with c_y2:
-                    y_high = st.number_input("Batas Atas δ", value=min(1.0, max_d + pad), format="%.6f")
-                y_domain = [y_low, y_high] if y_high > y_low else [min_d - pad, max_d + pad]
-            else:
+            if st.session_state["y_zoom_auto"]:
+                min_d = float(df_delta_long["delta"].min())
+                max_d = float(df_delta_long["delta"].max())
+                pad = max((max_d - min_d) * 0.15, 1e-4)
                 y_domain = [max(0.0, min_d - pad), min(1.0, max_d + pad)]
+            else:
+                y_domain = [0.0, 1.0]
 
             zoom_selection = alt.selection_interval(bind="scales")
 
@@ -276,16 +273,18 @@ if "df_results" in st.session_state:
             st.pyplot(fig_rank)
 
             st.download_button(
-                "Unduh Heatmap Peringkat (PNG)",
+                "🖼️",
                 data=fig_to_png_bytes(fig_rank),
                 file_name="heatmap_peringkat_theta.png",
                 mime="image/png",
+                help="Unduh Heatmap Peringkat (PNG)",
             )
             plt.close(fig_rank)
 
         st.download_button(
-            "Unduh Tabel Sensitivitas δ (CSV)",
+            "📄",
             data=df_sens_delta.to_csv().encode("utf-8"),
             file_name="tabel_sensitivitas_delta.csv",
             mime="text/csv",
+            help="Unduh Tabel Sensitivitas δ (CSV)",
         )
