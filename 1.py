@@ -71,13 +71,6 @@ k_objects = st.sidebar.number_input("Jumlah Objek Alternatif (k)", min_value=1, 
 n_evaluators = st.sidebar.number_input("Jumlah Pengambil Keputusan (n)", min_value=1, value=2, step=1)
 m_params = st.sidebar.number_input("Jumlah Pasangan Kriteria (m)", min_value=1, value=3, step=1)
 
-st.sidebar.markdown("---")
-st.sidebar.header("Pengaturan Analisis Sensitivitas")
-theta_min = st.sidebar.number_input("θ Minimum Uji", min_value=0.1, value=0.2, step=0.1)
-theta_max = st.sidebar.number_input("θ Maksimum Uji", min_value=0.2, value=5.0, step=0.5)
-theta_steps = st.sidebar.slider("Jumlah Titik Uji θ", min_value=10, max_value=100, value=49)
-perturb_pct = st.sidebar.slider("Perturbasi Nilai Interval (±%)", min_value=0, max_value=30, value=10, step=5)
-
 
 def create_default_df(m):
     return pd.DataFrame({
@@ -145,17 +138,29 @@ if "df_results" in st.session_state:
     base_theta = st.session_state["base_theta"]
     df_results = st.session_state["df_results"]
 
+    max_delta = df_results["Koefisien Korelasi (δ)"].max()
+    best_objs = df_results[df_results["Koefisien Korelasi (δ)"] == max_delta]["Objek Alternatif"].tolist()
+    best_label = ", ".join(best_objs)
+
     st.markdown("---")
     st.subheader("Hasil Perhitungan dan Analisis Peringkat")
     st.success(
         f"Berdasarkan nilai koefisien korelasi tertinggi (θ = {base_theta}), "
-        f"objek alternatif terbaik adalah **{df_results.iloc[0]['Objek Alternatif']}**."
+        f"objek alternatif terbaik adalah **{best_label}**."
     )
     st.table(df_results)
 
     # --- ANALISIS SENSITIVITAS ---
     st.markdown("---")
     st.subheader("3. Analisis Sensitivitas & Visualisasi")
+
+    col_s1, col_s2, col_s3 = st.columns(3)
+    with col_s1:
+        theta_min = st.number_input("θ Minimum Uji", min_value=0.1, value=0.2, step=0.1, key="sens_theta_min")
+    with col_s2:
+        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, value=5.0, step=0.5, key="sens_theta_max")
+    with col_s3:
+        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=10, max_value=100, value=49, key="sens_theta_steps")
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
@@ -167,9 +172,12 @@ if "df_results" in st.session_state:
         rank_series = {lbl: [] for lbl in obj_labels}
 
         for th in theta_grid:
-            df_th = compute_ranking(ideal_matrix, objects_matrices, th)
-            rank_map = {row["Objek Alternatif"]: idx for idx, row in df_th.iterrows()}
-            delta_map = {row["Objek Alternatif"]: row["Koefisien Korelasi (δ)"] for _, row in df_th.iterrows()}
+            df_th = compute_ranking(ideal_matrix, objects_matrices, float(th))
+            rank_map = {row["Objek Alternatif"]: int(idx) for idx, row in df_th.iterrows()}
+            delta_map = {
+                row["Objek Alternatif"]: float(row["Koefisien Korelasi (δ)"])
+                for _, row in df_th.iterrows()
+            }
 
             for lbl in obj_labels:
                 delta_series[lbl].append(delta_map[lbl])
@@ -181,10 +189,9 @@ if "df_results" in st.session_state:
         df_sens_rank = pd.DataFrame(rank_series, index=np.round(theta_grid, 3))
         df_sens_rank.index.name = "theta"
 
-        tab_curve, tab_rank, tab_perturb = st.tabs([
+        tab_curve, tab_rank = st.tabs([
             "Kurva δ terhadap θ",
             "Heatmap Stabilitas Peringkat",
-            "Perturbasi Interval (±%)",
         ])
 
         with tab_curve:
@@ -234,51 +241,6 @@ if "df_results" in st.session_state:
                 mime="image/png",
             )
             plt.close(fig_rank)
-
-        with tab_perturb:
-            factor_low = 1.0 - (perturb_pct / 100.0)
-            factor_high = 1.0 + (perturb_pct / 100.0)
-
-            base_deltas = {
-                row["Objek Alternatif"]: row["Koefisien Korelasi (δ)"]
-                for _, row in df_results.iterrows()
-            }
-            low_deltas = []
-            high_deltas = []
-
-            for i, lbl in enumerate(obj_labels):
-                obj_low = [np.clip(m * factor_low, 0.0, 1.0) for m in objects_matrices]
-                obj_high = [np.clip(m * factor_high, 0.0, 1.0) for m in objects_matrices]
-
-                df_low = compute_ranking(ideal_matrix, obj_low, base_theta)
-                df_high = compute_ranking(ideal_matrix, obj_high, base_theta)
-
-                val_low = df_low.loc[df_low["Objek Alternatif"] == lbl, "Koefisien Korelasi (δ)"].values[0]
-                val_high = df_high.loc[df_high["Objek Alternatif"] == lbl, "Koefisien Korelasi (δ)"].values[0]
-
-                low_deltas.append(val_low - base_deltas[lbl])
-                high_deltas.append(val_high - base_deltas[lbl])
-
-            y_pos = np.arange(len(obj_labels))
-            fig_pert, ax = plt.subplots(figsize=(8.5, max(3.2, 0.6 * len(obj_labels) + 1.2)))
-            ax.barh(y_pos, low_deltas, height=0.35, label=f"Turun {perturb_pct}%", color="#4C78A8")
-            ax.barh(y_pos, high_deltas, height=0.35, left=0, label=f"Naik {perturb_pct}%", color="#F58518")
-            ax.axvline(0, color="black", linewidth=1.0)
-            ax.set_yticks(y_pos)
-            ax.set_yticklabels(obj_labels)
-            ax.set_xlabel("Perubahan Δδ terhadap Nilai Dasar")
-            ax.set_title(f"Sensitivitas Perturbasi Interval Objek (±{perturb_pct}%) pada θ = {base_theta}")
-            ax.grid(True, axis="x", linestyle=":", alpha=0.6)
-            ax.legend(loc="best")
-            st.pyplot(fig_pert)
-
-            st.download_button(
-                "Unduh Grafik Perturbasi (PNG)",
-                data=fig_to_png_bytes(fig_pert),
-                file_name="sensitivitas_perturbasi_interval.png",
-                mime="image/png",
-            )
-            plt.close(fig_pert)
 
         st.download_button(
             "Unduh Tabel Sensitivitas δ (CSV)",
