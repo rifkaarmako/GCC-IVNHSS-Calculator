@@ -1,4 +1,5 @@
 import io
+import altair as alt
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -130,7 +131,7 @@ if st.button("Hitung dan Tampilkan Peringkat", type="primary"):
     st.session_state["ideal_matrix"] = ideal_matrix
     st.session_state["objects_matrices"] = objects_matrices
     st.session_state["base_theta"] = float(theta)
-    st.session_state["df_results"] = compute_ranking(ideal_matrix, objects_matrices, theta)
+    st.session_state["df_results"] = compute_ranking(ideal_matrix, objects_matrices, float(theta))
 
 if "df_results" in st.session_state:
     ideal_matrix = st.session_state["ideal_matrix"]
@@ -150,17 +151,17 @@ if "df_results" in st.session_state:
     )
     st.table(df_results)
 
-    # --- ANALISIS SENSITIVITAS ---
+    # --- 3. ANALISIS SENSITIVITAS ---
     st.markdown("---")
     st.subheader("3. Analisis Sensitivitas & Visualisasi")
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
-        theta_min = st.number_input("θ Minimum Uji", min_value=0.1, value=0.2, step=0.1, key="sens_theta_min")
+        theta_min = st.number_input("θ Minimum Uji", min_value=0.05, max_value=10.0, value=0.2, step=0.1)
     with col_s2:
-        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, value=5.0, step=0.5, key="sens_theta_max")
+        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
     with col_s3:
-        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=10, max_value=100, value=49, key="sens_theta_steps")
+        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=20, max_value=500, value=120)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
@@ -170,6 +171,7 @@ if "df_results" in st.session_state:
 
         delta_series = {lbl: [] for lbl in obj_labels}
         rank_series = {lbl: [] for lbl in obj_labels}
+        records_delta = []
 
         for th in theta_grid:
             df_th = compute_ranking(ideal_matrix, objects_matrices, float(th))
@@ -180,14 +182,18 @@ if "df_results" in st.session_state:
             }
 
             for lbl in obj_labels:
-                delta_series[lbl].append(delta_map[lbl])
+                val_delta = delta_map[lbl]
+                delta_series[lbl].append(val_delta)
                 rank_series[lbl].append(rank_map[lbl])
+                records_delta.append({
+                    "theta": float(th),
+                    "Objek": lbl,
+                    "delta": val_delta,
+                })
 
-        df_sens_delta = pd.DataFrame(delta_series, index=np.round(theta_grid, 3))
+        df_sens_delta = pd.DataFrame(delta_series, index=np.round(theta_grid, 4))
         df_sens_delta.index.name = "theta"
-
-        df_sens_rank = pd.DataFrame(rank_series, index=np.round(theta_grid, 3))
-        df_sens_rank.index.name = "theta"
+        df_delta_long = pd.DataFrame(records_delta)
 
         tab_curve, tab_rank = st.tabs([
             "Kurva δ terhadap θ",
@@ -195,25 +201,60 @@ if "df_results" in st.session_state:
         ])
 
         with tab_curve:
-            fig_curve, ax = plt.subplots(figsize=(9, 4.5))
-            for lbl in obj_labels:
-                ax.plot(theta_grid, delta_series[lbl], marker="o", markersize=3, linewidth=1.8, label=lbl)
-            ax.axvline(base_theta, color="crimson", linestyle="--", linewidth=1.3, label=f"θ dasar ({base_theta})")
-            ax.set_title("Sensitivitas Koefisien Korelasi (δ) terhadap Parameter θ")
-            ax.set_xlabel("Parameter θ")
-            ax.set_ylabel("Koefisien Korelasi (δ)")
-            ax.set_ylim(-0.05, 1.05)
-            ax.grid(True, linestyle=":", alpha=0.6)
-            ax.legend(loc="best")
-            st.pyplot(fig_curve)
+            st.caption("Gunakan *scroll mouse* untuk zoom in/out dan *drag* untuk geser (pan) pada grafik.")
 
-            st.download_button(
-                "Unduh Grafik Kurva δ (PNG)",
-                data=fig_to_png_bytes(fig_curve),
-                file_name="sensitivitas_delta_theta.png",
-                mime="image/png",
+            zoom_mode = st.radio(
+                "Skala Sumbu Y (δ)",
+                ["Otomatis (Fokus Gap Sempit)", "Penuh [0, 1]", "Manual"],
+                horizontal=True,
             )
-            plt.close(fig_curve)
+
+            min_d = float(df_delta_long["delta"].min())
+            max_d = float(df_delta_long["delta"].max())
+            pad = max((max_d - min_d) * 0.15, 1e-4)
+
+            if zoom_mode == "Penuh [0, 1]":
+                y_domain = [0.0, 1.0]
+            elif zoom_mode == "Manual":
+                c_y1, c_y2 = st.columns(2)
+                with c_y1:
+                    y_low = st.number_input("Batas Bawah δ", value=max(0.0, min_d - pad), format="%.6f")
+                with c_y2:
+                    y_high = st.number_input("Batas Atas δ", value=min(1.0, max_d + pad), format="%.6f")
+                y_domain = [y_low, y_high] if y_high > y_low else [min_d - pad, max_d + pad]
+            else:
+                y_domain = [max(0.0, min_d - pad), min(1.0, max_d + pad)]
+
+            zoom_selection = alt.selection_interval(bind="scales")
+
+            chart_curve = (
+                alt.Chart(df_delta_long)
+                .mark_line(strokeWidth=2.2)
+                .encode(
+                    x=alt.X("theta:Q", title="Parameter θ"),
+                    y=alt.Y(
+                        "delta:Q",
+                        title="Koefisien Korelasi (δ)",
+                        scale=alt.Scale(domain=y_domain, zero=False),
+                    ),
+                    color=alt.Color("Objek:N", title="Objek Alternatif"),
+                    tooltip=[
+                        "Objek",
+                        alt.Tooltip("theta:Q", format=".4f"),
+                        alt.Tooltip("delta:Q", format=".8f"),
+                    ],
+                )
+                .add_params(zoom_selection)
+                .properties(height=420)
+            )
+
+            base_rule = (
+                alt.Chart(pd.DataFrame({"theta": [base_theta]}))
+                .mark_rule(color="crimson", strokeDash=[5, 5])
+                .encode(x="theta:Q")
+            )
+
+            st.altair_chart(chart_curve + base_rule, use_container_width=True)
 
         with tab_rank:
             rank_matrix = np.array([rank_series[lbl] for lbl in obj_labels], dtype=float)
