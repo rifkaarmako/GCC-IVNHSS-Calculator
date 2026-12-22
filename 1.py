@@ -51,11 +51,96 @@ def compute_ranking(ideal_matrix, objects_matrices, theta):
     return df
 
 
+def find_intersections(theta_grid, delta_series, obj_labels):
+    """Mendeteksi titik potong δ_i(θ) = δ_j(θ) antar pasangan objek secara kontinu."""
+    intersections = []
+    n_objs = len(obj_labels)
+
+    for i in range(n_objs):
+        for j in range(i + 1, n_objs):
+            lbl_a, lbl_b = obj_labels[i], obj_labels[j]
+            ya = np.asarray(delta_series[lbl_a], dtype=float)
+            yb = np.asarray(delta_series[lbl_b], dtype=float)
+            diff = ya - yb
+
+            for k in range(len(theta_grid) - 1):
+                d0, d1 = diff[k], diff[k + 1]
+                t0, t1 = float(theta_grid[k]), float(theta_grid[k + 1])
+
+                if d0 == 0.0:
+                    intersections.append({
+                        "Pasangan": f"{lbl_a} ∩ {lbl_b}",
+                        "Objek A": lbl_a,
+                        "Objek B": lbl_b,
+                        "theta": t0,
+                        "delta": float(ya[k]),
+                    })
+                elif d0 * d1 < 0.0:
+                    frac = abs(d0) / (abs(d0) + abs(d1))
+                    t_cross = t0 + frac * (t1 - t0)
+                    y_cross = float(ya[k] + frac * (ya[k + 1] - ya[k]))
+                    intersections.append({
+                        "Pasangan": f"{lbl_a} ∩ {lbl_b}",
+                        "Objek A": lbl_a,
+                        "Objek B": lbl_b,
+                        "theta": float(t_cross),
+                        "delta": y_cross,
+                    })
+
+    return pd.DataFrame(intersections)
+
+
 def fig_to_png_bytes(fig):
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
     buf.seek(0)
     return buf.getvalue()
+
+
+def render_zoom_toolbar(prefix: str, default_auto: bool = False):
+    """Toolbar zoom ala kontrol bar: [-] [100%] [+] | [⤢/🔍]."""
+    zoom_key = f"{prefix}_zoom_pct"
+    auto_key = f"{prefix}_auto_y"
+
+    if zoom_key not in st.session_state:
+        st.session_state[zoom_key] = 100
+    if auto_key not in st.session_state:
+        st.session_state[auto_key] = default_auto
+
+    c_minus, c_pct, c_plus, c_div, c_fit = st.columns([0.55, 1.0, 0.55, 0.15, 0.65])
+
+    with c_minus:
+        if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom (-25%)"):
+            st.session_state[zoom_key] = max(50, st.session_state[zoom_key] - 25)
+    with c_pct:
+        st.markdown(
+            f"<div style='text-align:center; padding:6px 4px; border-radius:6px; "
+            f"background:#262730; color:#fafafa; font-weight:600; font-size:0.9rem;'>"
+            f"{st.session_state[zoom_key]}%</div>",
+            unsafe_allow_html=True,
+        )
+    with c_plus:
+        if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom (+25%)"):
+            st.session_state[zoom_key] = min(400, st.session_state[zoom_key] + 25)
+    with c_div:
+        st.markdown(
+            "<div style='text-align:center; padding:6px 0; color:#888;'>|</div>",
+            unsafe_allow_html=True,
+        )
+    with c_fit:
+        is_auto = st.session_state[auto_key]
+        icon = "🔍" if is_auto else "⤢"
+        tip = (
+            "Mode zoom otomatis aktif (klik untuk skala penuh [0, 1])"
+            if is_auto
+            else "Skala penuh [0, 1] aktif (klik untuk zoom otomatis fokus gap sempit)"
+        )
+        if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
+            st.session_state[auto_key] = not is_auto
+            if st.session_state[auto_key]:
+                st.session_state[zoom_key] = 100
+
+    return st.session_state[zoom_key], st.session_state[auto_key]
 
 
 st.set_page_config(page_title="Kalkulator IVNHSS", layout="wide")
@@ -161,12 +246,12 @@ if "df_results" in st.session_state:
     with col_s2:
         theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
     with col_s3:
-        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=20, max_value=500, value=120)
+        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=20, max_value=500, value=160)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
     else:
-        theta_grid = np.linspace(theta_min, theta_max, theta_steps)
+        theta_grid = np.linspace(float(theta_min), float(theta_max), int(theta_steps))
         obj_labels = [f"u_{i+1}" for i in range(len(objects_matrices))]
 
         delta_series = {lbl: [] for lbl in obj_labels}
@@ -191,9 +276,8 @@ if "df_results" in st.session_state:
                     "delta": val_delta,
                 })
 
-        df_sens_delta = pd.DataFrame(delta_series, index=np.round(theta_grid, 4))
-        df_sens_delta.index.name = "theta"
         df_delta_long = pd.DataFrame(records_delta)
+        df_cross = find_intersections(theta_grid, delta_series, obj_labels)
 
         tab_curve, tab_rank = st.tabs([
             "Kurva δ terhadap θ",
@@ -201,26 +285,31 @@ if "df_results" in st.session_state:
         ])
 
         with tab_curve:
-            st.caption("Gunakan *scroll mouse* untuk zoom in/out dan *drag* untuk geser (pan) pada grafik.")
+            st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
 
-            if "y_zoom_auto" not in st.session_state:
-                st.session_state["y_zoom_auto"] = False
+            zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
-            col_z1, col_z2, _ = st.columns([1, 1, 8])
-            with col_z1:
-                if st.button("⤢", help="Skala penuh [0, 1]"):
-                    st.session_state["y_zoom_auto"] = False
-            with col_z2:
-                if st.button("🔍", help="Zoom otomatis (fokus gap sempit antar garis)"):
-                    st.session_state["y_zoom_auto"] = True
+            min_d = float(df_delta_long["delta"].min())
+            max_d = float(df_delta_long["delta"].max())
+            pad = max((max_d - min_d) * 0.15, 1e-4)
 
-            if st.session_state["y_zoom_auto"]:
-                min_d = float(df_delta_long["delta"].min())
-                max_d = float(df_delta_long["delta"].max())
-                pad = max((max_d - min_d) * 0.15, 1e-4)
-                y_domain = [max(0.0, min_d - pad), min(1.0, max_d + pad)]
+            if auto_y:
+                base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
             else:
-                y_domain = [0.0, 1.0]
+                base_low, base_high = 0.0, 1.0
+
+            center_y = 0.5 * (base_low + base_high)
+            half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
+            y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
+
+            x_span = float(theta_max - theta_min) * (100.0 / zoom_pct)
+            x_center = 0.5 * (float(theta_min) + float(theta_max))
+            x_domain = [
+                max(float(theta_min), x_center - 0.5 * x_span),
+                min(float(theta_max), x_center + 0.5 * x_span),
+            ]
+            if zoom_pct == 100:
+                x_domain = [float(theta_min), float(theta_max)]
 
             zoom_selection = alt.selection_interval(bind="scales")
 
@@ -228,7 +317,11 @@ if "df_results" in st.session_state:
                 alt.Chart(df_delta_long)
                 .mark_line(strokeWidth=2.2)
                 .encode(
-                    x=alt.X("theta:Q", title="Parameter θ"),
+                    x=alt.X(
+                        "theta:Q",
+                        title="Parameter θ",
+                        scale=alt.Scale(domain=x_domain, nice=False),
+                    ),
                     y=alt.Y(
                         "delta:Q",
                         title="Koefisien Korelasi (δ)",
@@ -236,13 +329,13 @@ if "df_results" in st.session_state:
                     ),
                     color=alt.Color("Objek:N", title="Objek Alternatif"),
                     tooltip=[
-                        "Objek",
-                        alt.Tooltip("theta:Q", format=".4f"),
-                        alt.Tooltip("delta:Q", format=".8f"),
+                        alt.Tooltip("Objek:N", title="Objek"),
+                        alt.Tooltip("theta:Q", title="θ", format=".4f"),
+                        alt.Tooltip("delta:Q", title="δ", format=".8f"),
                     ],
                 )
                 .add_params(zoom_selection)
-                .properties(height=420)
+                .properties(height=430)
             )
 
             base_rule = (
@@ -251,26 +344,62 @@ if "df_results" in st.session_state:
                 .encode(x="theta:Q")
             )
 
-            st.altair_chart(chart_curve + base_rule, use_container_width=True)
+            layers = [chart_curve, base_rule]
+
+            if not df_cross.empty:
+                df_cross_plot = df_cross.copy()
+                df_cross_plot["Keterangan"] = "Titik Potong"
+
+                cross_points = (
+                    alt.Chart(df_cross_plot)
+                    .mark_point(
+                        size=130,
+                        filled=True,
+                        color="#ff1e56",
+                        stroke="#ffffff",
+                        strokeWidth=2.0,
+                    )
+                    .encode(
+                        x=alt.X("theta:Q", scale=alt.Scale(domain=x_domain, nice=False)),
+                        y=alt.Y("delta:Q", scale=alt.Scale(domain=y_domain, zero=False)),
+                        tooltip=[
+                            alt.Tooltip("Keterangan:N", title="Status"),
+                            alt.Tooltip("Pasangan:N", title="Titik Potong"),
+                            alt.Tooltip("theta:Q", title="θ Potong", format=".4f"),
+                            alt.Tooltip("delta:Q", title="δ Potong", format=".8f"),
+                        ],
+                    )
+                )
+                layers.append(cross_points)
+
+            st.altair_chart(alt.layer(*layers), use_container_width=True)
 
         with tab_rank:
+            rank_zoom_pct, _ = render_zoom_toolbar("rank", default_auto=False)
             rank_matrix = np.array([rank_series[lbl] for lbl in obj_labels], dtype=float)
-            fig_rank, ax = plt.subplots(figsize=(9, max(3.2, 0.55 * len(obj_labels) + 1.5)))
-            im = ax.imshow(rank_matrix, aspect="auto", cmap="YlGnBu_r", origin="upper")
+
+            scale_factor = rank_zoom_pct / 100.0
+            fig_w = max(7.0, 9.0 * scale_factor)
+            fig_h = max(3.2, (0.55 * len(obj_labels) + 1.5) * min(scale_factor, 1.5))
+
+            fig_rank, ax = plt.subplots(figsize=(fig_w, fig_h))
+            im = ax.imshow(
+                rank_matrix,
+                aspect="auto",
+                cmap="YlGnBu_r",
+                origin="upper",
+                extent=[float(theta_min), float(theta_max), len(obj_labels) - 0.5, -0.5],
+            )
 
             ax.set_yticks(np.arange(len(obj_labels)))
             ax.set_yticklabels(obj_labels)
-
-            tick_idx = np.linspace(0, len(theta_grid) - 1, min(10, len(theta_grid)), dtype=int)
-            ax.set_xticks(tick_idx)
-            ax.set_xticklabels([f"{theta_grid[k]:.2f}" for k in tick_idx])
-
+            ax.set_xlim(float(theta_min), float(theta_max))
             ax.set_xlabel("Parameter θ")
             ax.set_ylabel("Objek Alternatif")
             ax.set_title("Heatmap Perubahan Peringkat (1 = Terbaik)")
             cbar = fig_rank.colorbar(im, ax=ax)
             cbar.set_label("Peringkat")
-            st.pyplot(fig_rank)
+            st.pyplot(fig_rank, use_container_width=False)
 
             st.download_button(
                 "🖼️",
@@ -280,11 +409,3 @@ if "df_results" in st.session_state:
                 help="Unduh Heatmap Peringkat (PNG)",
             )
             plt.close(fig_rank)
-
-        st.download_button(
-            "📄",
-            data=df_sens_delta.to_csv().encode("utf-8"),
-            file_name="tabel_sensitivitas_delta.csv",
-            mime="text/csv",
-            help="Unduh Tabel Sensitivitas δ (CSV)",
-        )
