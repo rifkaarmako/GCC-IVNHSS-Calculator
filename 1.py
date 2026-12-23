@@ -1,4 +1,3 @@
-import io
 import altair as alt
 import numpy as np
 import pandas as pd
@@ -118,6 +117,24 @@ def inject_compact_toolbar_css():
         div[data-testid="stHorizontalBlock"].zoom-toolbar button:hover {
             background: rgba(255,255,255,0.12) !important;
         }
+        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] {
+            width: 84px !important;
+            margin-bottom: 0 !important;
+        }
+        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] input {
+            height: 30px !important;
+            min-height: 30px !important;
+            padding: 0 6px !important;
+            text-align: center !important;
+            font-weight: 600 !important;
+            font-size: 0.85rem !important;
+            background: #16171d !important;
+            color: #fafafa !important;
+            border-radius: 4px !important;
+        }
+        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] button {
+            display: none !important;
+        }
         .zoom-divider {
             color: rgba(250,250,250,0.35);
             padding: 0 4px;
@@ -131,28 +148,42 @@ def inject_compact_toolbar_css():
 
 
 def render_zoom_toolbar(prefix: str, default_auto: bool = False):
-    """Toolbar zoom rapat tanpa persen: [-] [+] | [⤢/🔍]."""
-    scale_key = f"{prefix}_scale"
+    """Toolbar zoom rapat: [-] [100] [+] | [⤢/🔍]."""
+    zoom_key = f"{prefix}_zoom_pct"
     auto_key = f"{prefix}_auto_y"
 
-    if scale_key not in st.session_state:
-        st.session_state[scale_key] = 1.0
+    if zoom_key not in st.session_state:
+        st.session_state[zoom_key] = 100
     if auto_key not in st.session_state:
         st.session_state[auto_key] = default_auto
 
     toolbar = st.container()
     with toolbar:
         st.markdown('<div class="zoom-toolbar-marker"></div>', unsafe_allow_html=True)
-        c_minus, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1], gap="small")
+        c_minus, c_num, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1, 1], gap="small")
 
         with c_minus:
-            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom"):
-                st.session_state[scale_key] = max(0.25, round(st.session_state[scale_key] - 0.25, 2))
+            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom (-50%)"):
+                st.session_state[zoom_key] = max(10, int(st.session_state[zoom_key]) - 50)
                 st.rerun()
 
+        with c_num:
+            typed_zoom = st.number_input(
+                "Zoom (%)",
+                min_value=10,
+                max_value=1000,
+                value=int(st.session_state[zoom_key]),
+                step=50,
+                key=f"{prefix}_zoom_input",
+                label_visibility="collapsed",
+                help="Ketik persentase zoom (10–1000%)",
+            )
+            if typed_zoom != st.session_state[zoom_key]:
+                st.session_state[zoom_key] = int(typed_zoom)
+
         with c_plus:
-            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom"):
-                st.session_state[scale_key] = min(5.0, round(st.session_state[scale_key] + 0.25, 2))
+            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom (+50%)"):
+                st.session_state[zoom_key] = min(1000, int(st.session_state[zoom_key]) + 50)
                 st.rerun()
 
         with c_div:
@@ -169,7 +200,7 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
                 if st.session_state[auto_key]:
-                    st.session_state[scale_key] = 1.0
+                    st.session_state[zoom_key] = 100
                 st.rerun()
 
     st.markdown(
@@ -189,7 +220,7 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
         unsafe_allow_html=True,
     )
 
-    return float(st.session_state[scale_key]), bool(st.session_state[auto_key])
+    return int(st.session_state[zoom_key]), bool(st.session_state[auto_key])
 
 
 st.set_page_config(page_title="Kalkulator IVNHSS", layout="wide")
@@ -204,9 +235,9 @@ st.caption("Penjelasan selengkapnya dapat dilihat pada artikel pada tautan berik
 
 st.sidebar.header("Input Awal")
 theta = st.sidebar.number_input("Nilai Theta (θ)", min_value=0.1, value=1.0, step=0.1)
-k_objects = st.sidebar.number_input("Jumlah Objek Alternatif (k)", min_value=1, value=2, step=1)
-n_evaluators = st.sidebar.number_input("Jumlah Pengambil Keputusan (n)", min_value=1, value=2, step=1)
-m_params = st.sidebar.number_input("Jumlah Pasangan Kriteria (m)", min_value=1, value=3, step=1)
+k_objects = st.sidebar.number_input("Banyak Objek Alternatif (k)", min_value=1, value=2, step=1)
+n_evaluators = st.sidebar.number_input("Banyak Penilai (n)", min_value=1, value=2, step=1)
+m_params = st.sidebar.number_input("Banyak Pasangan Kriteria (m)", min_value=1, value=3, step=1)
 
 
 def create_default_df(m):
@@ -220,7 +251,7 @@ def create_default_df(m):
 
 st.subheader("1. Input Data Objek Ideal IVNHSS")
 ideal_data = []
-tabs_ideal = st.tabs([f"Pengambil Keputusan {j+1}" for j in range(n_evaluators)])
+tabs_ideal = st.tabs([f"Penilai {j+1}" for j in range(n_evaluators)])
 
 for j, tab in enumerate(tabs_ideal):
     with tab:
@@ -239,7 +270,7 @@ objects_data = []
 
 for i in range(k_objects):
     st.write(f"**Data Objek Alternatif $u_{i+1}$**")
-    tabs_obj = st.tabs([f"Pengambil Keputusan {j+1}" for j in range(n_evaluators)])
+    tabs_obj = st.tabs([f"Penilai {j+1}" for j in range(n_evaluators)])
 
     obj_eval_data = []
     for j, tab in enumerate(tabs_obj):
@@ -297,7 +328,7 @@ if "df_results" in st.session_state:
     with col_s2:
         theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
     with col_s3:
-        theta_steps = st.slider("Jumlah Titik Uji θ", min_value=20, max_value=500, value=160)
+        theta_steps = st.slider("Banyak Titik Uji θ", min_value=20, max_value=500, value=160)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
@@ -329,7 +360,7 @@ if "df_results" in st.session_state:
 
         st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
 
-        zoom_scale, auto_y = render_zoom_toolbar("curve", default_auto=False)
+        zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
         min_d = float(df_delta_long["delta"].min())
         max_d = float(df_delta_long["delta"].max())
@@ -341,18 +372,17 @@ if "df_results" in st.session_state:
             base_low, base_high = 0.0, 1.0
 
         center_y = 0.5 * (base_low + base_high)
-        half_span = 0.5 * (base_high - base_low) / zoom_scale
+        half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
         y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
 
-        if zoom_scale == 1.0:
+        x_span = float(theta_max - theta_min) * (100.0 / zoom_pct)
+        x_center = 0.5 * (float(theta_min) + float(theta_max))
+        x_domain = [
+            max(float(theta_min), x_center - 0.5 * x_span),
+            min(float(theta_max), x_center + 0.5 * x_span),
+        ]
+        if zoom_pct == 100:
             x_domain = [float(theta_min), float(theta_max)]
-        else:
-            x_span = float(theta_max - theta_min) / zoom_scale
-            x_center = 0.5 * (float(theta_min) + float(theta_max))
-            x_domain = [
-                max(float(theta_min), x_center - 0.5 * x_span),
-                min(float(theta_max), x_center + 0.5 * x_span),
-            ]
 
         zoom_selection = alt.selection_interval(bind="scales")
 
@@ -381,13 +411,7 @@ if "df_results" in st.session_state:
             .properties(height=430)
         )
 
-        base_rule = (
-            alt.Chart(pd.DataFrame({"theta": [base_theta]}))
-            .mark_rule(color="crimson", strokeDash=[5, 5])
-            .encode(x="theta:Q")
-        )
-
-        layers = [chart_curve, base_rule]
+        layers = [chart_curve]
 
         if not df_cross.empty:
             df_cross_plot = df_cross.copy()
