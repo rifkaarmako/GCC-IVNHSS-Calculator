@@ -428,8 +428,8 @@ if "df_results" in st.session_state:
                     y=alt.Y("delta:Q", scale=alt.Scale(domain=y_domain, zero=False)),
                     tooltip=[
                         alt.Tooltip("Pasangan:N", title="Titik Potong"),
-                        alt.Tooltip("theta:Q", title="θ=", format=".10f"),
-                        alt.Tooltip("delta:Q", title="δ=", format=".12f"),
+                        alt.Tooltip("theta:Q", title="     θ=", format=".10f"),
+                        alt.Tooltip("delta:Q", title="     δ=", format=".12f"),
                     ],
                 )
             )
