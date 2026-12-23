@@ -248,7 +248,7 @@ def create_default_df(m):
     })
 
 
-st.subheader("1. Input Data Objek Ideal IVNHSS")
+st.subheader("Input Data Objek Ideal IVNHSS")
 ideal_data = []
 tabs_ideal = st.tabs([f"Penilai {j+1}" for j in range(n_evaluators)])
 
@@ -264,7 +264,7 @@ for j, tab in enumerate(tabs_ideal):
 
 st.markdown("---")
 
-st.subheader("2. Input Data Objek Alternatif IVNHSS")
+st.subheader("Input Data Objek Alternatif IVNHSS")
 objects_data = []
 
 for i in range(k_objects):
@@ -319,7 +319,7 @@ if "df_results" in st.session_state:
 
     # --- 3. ANALISIS SENSITIVITAS ---
     st.markdown("---")
-    st.subheader("3. Analisis Sensitivitas dan Visualisasi")
+    st.subheader("Analisis Sensitivitas dan Visualisasi")
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
