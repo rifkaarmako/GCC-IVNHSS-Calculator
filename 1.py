@@ -97,11 +97,6 @@ def fig_to_png_bytes(fig):
     return buf.getvalue()
 
 
-def format_theta_col(th: float) -> str:
-    s = f"{th:.4f}".rstrip("0").rstrip(".")
-    return s if s else "0"
-
-
 def inject_compact_toolbar_css():
     st.markdown(
         """
@@ -154,39 +149,6 @@ def inject_compact_toolbar_css():
             padding: 0 4px;
             user-select: none;
             font-size: 0.95rem;
-        }
-        .rank-table-wrap {
-            overflow-x: auto;
-            border: 1px solid rgba(49, 51, 63, 0.16);
-            border-radius: 6px;
-            margin-top: 8px;
-        }
-        table.rank-grid {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.9rem;
-            background: #ffffff;
-            color: #1f2937;
-        }
-        table.rank-grid th, table.rank-grid td {
-            padding: 8px 12px;
-            border-bottom: 1px solid rgba(49, 51, 63, 0.12);
-            white-space: nowrap;
-        }
-        table.rank-grid th {
-            background: #f3f4f6;
-            font-weight: 600;
-            text-align: right;
-        }
-        table.rank-grid th:first-child, table.rank-grid td:first-child {
-            text-align: left;
-            position: sticky;
-            left: 0;
-            background: #f9fafb;
-            font-weight: 500;
-        }
-        table.rank-grid td {
-            text-align: right;
         }
         </style>
         """,
@@ -560,48 +522,31 @@ if "df_results" in st.session_state:
 
             st.altair_chart(chart_rank_alt, use_container_width=True)
 
-            if "show_rank_data" not in st.session_state:
-                st.session_state["show_rank_data"] = False
+            df_rank_table = pd.DataFrame(rank_series, index=np.round(theta_grid, 4)).T
+            df_rank_table.index.name = "Objek Alternatif"
+            st.dataframe(df_rank_table, use_container_width=True)
 
-            col_dl, col_sd, _ = st.columns([0.8, 1.4, 8])
-            with col_dl:
-                rank_matrix = np.array([rank_series[lbl] for lbl in obj_labels], dtype=float)
-                fig_rank, ax = plt.subplots(figsize=(9, max(3.2, 0.55 * len(obj_labels) + 1.5)))
-                ax.imshow(
-                    rank_matrix,
-                    aspect="auto",
-                    cmap="YlGnBu_r",
-                    origin="upper",
-                    extent=[float(theta_min), float(theta_max), len(obj_labels) - 0.5, -0.5],
-                )
-                ax.set_yticks(np.arange(len(obj_labels)))
-                ax.set_yticklabels(obj_labels)
-                ax.set_xlabel("Parameter θ")
-                ax.set_ylabel("Objek Alternatif")
-                ax.set_title("Heatmap Perubahan Peringkat (1 = Terbaik)")
+            rank_matrix = np.array([rank_series[lbl] for lbl in obj_labels], dtype=float)
+            fig_rank, ax = plt.subplots(figsize=(9, max(3.2, 0.55 * len(obj_labels) + 1.5)))
+            ax.imshow(
+                rank_matrix,
+                aspect="auto",
+                cmap="YlGnBu_r",
+                origin="upper",
+                extent=[float(theta_min), float(theta_max), len(obj_labels) - 0.5, -0.5],
+            )
+            ax.set_yticks(np.arange(len(obj_labels)))
+            ax.set_yticklabels(obj_labels)
+            ax.set_xlabel("Parameter θ")
+            ax.set_ylabel("Objek Alternatif")
+            ax.set_title("Heatmap Perubahan Peringkat (1 = Terbaik)")
 
-                st.download_button(
-                    "🖼️",
-                    data=fig_to_png_bytes(fig_rank),
-                    file_name="heatmap_peringkat_theta.png",
-                    mime="image/png",
-                    help="Unduh Heatmap Peringkat (PNG)",
-                )
-                plt.close(fig_rank)
-
-            with col_sd:
-                if st.button("Show data", help="Tampilkan/sembunyikan tabel peringkat per θ"):
-                    st.session_state["show_rank_data"] = not st.session_state["show_rank_data"]
-
-            if st.session_state["show_rank_data"]:
-                headers = "".join(f"<th>{format_theta_col(float(th))}</th>" for th in theta_grid)
-                body_rows = []
-                for lbl in obj_labels:
-                    cells = "".join(f"<td>{r}</td>" for r in rank_series[lbl])
-                    body_rows.append(f"<tr><td>{lbl}</td>{cells}</tr>")
-                html_table = (
-                    "<div class='rank-table-wrap'><table class='rank-grid'>"
-                    f"<thead><tr><th>Objek Alternatif</th>{headers}</tr></thead>"
-                    f"<tbody>{''.join(body_rows)}</tbody></table></div>"
-                )
-                st.markdown(html_table, unsafe_allow_html=True)
+            st.download_button(
+                "🖼️",
+                data=fig_to_png_bytes(fig_rank),
+                file_name="heatmap_peringkat_theta.png",
+                mime="image/png",
+                help="Unduh Heatmap Peringkat (PNG)",
+            )
+            plt.close(fig_rank)
+            
