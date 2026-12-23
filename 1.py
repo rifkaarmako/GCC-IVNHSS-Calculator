@@ -6,13 +6,13 @@ import streamlit as st
 
 def calc_informational_energy(matrix, theta):
     safe_matrix = np.clip(matrix, 0.0, None)
-    return np.sum(safe_matrix ** theta)
+    return float(np.sum(safe_matrix ** theta))
 
 
 def calc_correlation_measure(matrix1, matrix2, theta):
     m1 = np.clip(matrix1, 0.0, None)
     m2 = np.clip(matrix2, 0.0, None)
-    return np.sum((m1 ** (theta / 2.0)) * (m2 ** (theta / 2.0)))
+    return float(np.sum((m1 ** (theta / 2.0)) * (m2 ** (theta / 2.0))))
 
 
 def calc_correlation_coefficient(matrix1, matrix2, theta):
@@ -20,10 +20,10 @@ def calc_correlation_coefficient(matrix1, matrix2, theta):
     energy_1 = calc_informational_energy(matrix1, theta)
     energy_2 = calc_informational_energy(matrix2, theta)
 
-    if energy_1 == 0 or energy_2 == 0:
+    if energy_1 == 0.0 or energy_2 == 0.0:
         return 0.0
 
-    return corr_measure / (np.sqrt(energy_1) * np.sqrt(energy_2))
+    return float(corr_measure / (np.sqrt(energy_1) * np.sqrt(energy_2)))
 
 
 def compute_ranking(ideal_matrix, objects_matrices, theta):
@@ -49,40 +49,69 @@ def compute_ranking(ideal_matrix, objects_matrices, theta):
     return df
 
 
-def find_intersections(theta_grid, delta_series, obj_labels):
-    """Mendeteksi titik potong δ_i(θ) = δ_j(θ) antar pasangan objek secara kontinu."""
+def refine_intersection(ideal_matrix, objects_matrices, lbl_a, lbl_b, t0, t1, tol=1e-12, max_iter=60):
+    """Memperketat titik potong δ_a(θ) = δ_b(θ) dengan metode biseksi."""
+    idx_a = int(lbl_a.split("_")[1]) - 1
+    idx_b = int(lbl_b.split("_")[1]) - 1
+    mat_a = objects_matrices[idx_a]
+    mat_b = objects_matrices[idx_b]
+
+    def diff_fn(th):
+        da = calc_correlation_coefficient(mat_a, ideal_matrix, th)
+        db = calc_correlation_coefficient(mat_b, ideal_matrix, th)
+        return da - db, da
+
+    f0, _ = diff_fn(t0)
+    f1, _ = diff_fn(t1)
+
+    if f0 == 0.0:
+        return t0, calc_correlation_coefficient(mat_a, ideal_matrix, t0)
+    if f1 == 0.0:
+        return t1, calc_correlation_coefficient(mat_a, ideal_matrix, t1)
+
+    lo, hi = t0, t1
+    flo = f0
+    for _ in range(max_iter):
+        mid = 0.5 * (lo + hi)
+        fmid, dmid = diff_fn(mid)
+        if abs(hi - lo) <= tol or fmid == 0.0:
+            return mid, dmid
+        if flo * fmid <= 0.0:
+            hi = mid
+        else:
+            lo = mid
+            flo = fmid
+
+    mid = 0.5 * (lo + hi)
+    return mid, calc_correlation_coefficient(mat_a, ideal_matrix, mid)
+
+
+def find_intersections(ideal_matrix, objects_matrices, theta_grid, delta_series, obj_labels):
+    """Mendeteksi titik potong δ_i(θ) = δ_j(θ) antar pasangan objek dengan presisi tinggi."""
     intersections = []
     n_objs = len(obj_labels)
 
     for i in range(n_objs):
         for j in range(i + 1, n_objs):
             lbl_a, lbl_b = obj_labels[i], obj_labels[j]
-            ya = np.asarray(delta_series[lbl_a], dtype=float)
-            yb = np.asarray(delta_series[lbl_b], dtype=float)
+            ya = np.asarray(delta_series[lbl_a], dtype=np.float64)
+            yb = np.asarray(delta_series[lbl_b], dtype=np.float64)
             diff = ya - yb
 
             for k in range(len(theta_grid) - 1):
                 d0, d1 = diff[k], diff[k + 1]
                 t0, t1 = float(theta_grid[k]), float(theta_grid[k + 1])
 
-                if d0 == 0.0:
-                    intersections.append({
-                        "Pasangan": f"{lbl_a} ∩ {lbl_b}",
-                        "Objek A": lbl_a,
-                        "Objek B": lbl_b,
-                        "theta": t0,
-                        "delta": float(ya[k]),
-                    })
-                elif d0 * d1 < 0.0:
-                    frac = abs(d0) / (abs(d0) + abs(d1))
-                    t_cross = t0 + frac * (t1 - t0)
-                    y_cross = float(ya[k] + frac * (ya[k + 1] - ya[k]))
+                if d0 == 0.0 or d0 * d1 < 0.0:
+                    t_cross, y_cross = refine_intersection(
+                        ideal_matrix, objects_matrices, lbl_a, lbl_b, t0, t1
+                    )
                     intersections.append({
                         "Pasangan": f"{lbl_a} ∩ {lbl_b}",
                         "Objek A": lbl_a,
                         "Objek B": lbl_b,
                         "theta": float(t_cross),
-                        "delta": y_cross,
+                        "delta": float(y_cross),
                     })
 
     return pd.DataFrame(intersections)
@@ -93,10 +122,9 @@ def inject_compact_toolbar_css():
         """
         <style>
         div[data-testid="stHorizontalBlock"].zoom-toolbar {
-            gap: 0.12rem !important;
+            gap: 0.1rem !important;
             align-items: center !important;
-            justify-content: flex-end !important;
-            margin-left: auto !important;
+            justify-content: flex-start !important;
             width: fit-content !important;
             background: #262730;
             padding: 2px 6px;
@@ -109,42 +137,22 @@ def inject_compact_toolbar_css():
             min-width: 0 !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar button {
-            min-height: 30px !important;
-            height: 30px !important;
+            min-height: 28px !important;
+            height: 28px !important;
             padding: 0 8px !important;
             background: transparent !important;
             border: none !important;
             color: #fafafa !important;
+            box-shadow: none !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar button:hover {
             background: rgba(255,255,255,0.12) !important;
         }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] {
-            width: 82px !important;
-            margin-bottom: 0 !important;
-        }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] input {
-            height: 30px !important;
-            min-height: 30px !important;
-            padding: 0 6px !important;
-            text-align: center !important;
-            font-weight: 600 !important;
-            font-size: 0.85rem !important;
-            background: #16171d !important;
-            color: #fafafa !important;
-            border-radius: 4px !important;
-        }
-        /* Hapus tombol stepper +/- bawaan number_input di semua versi Streamlit */
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] button,
-        div[data-testid="stHorizontalBlock"].zoom-toolbar [data-testid="stNumberInputStepDown"],
-        div[data-testid="stHorizontalBlock"].zoom-toolbar [data-testid="stNumberInputStepUp"] {
-            display: none !important;
-        }
         .zoom-divider {
             color: rgba(250,250,250,0.35);
-            padding: 0 4px;
+            padding: 0 3px;
             user-select: none;
-            font-size: 0.95rem;
+            font-size: 0.9rem;
         }
         </style>
         """,
@@ -153,58 +161,28 @@ def inject_compact_toolbar_css():
 
 
 def render_zoom_toolbar(prefix: str, default_auto: bool = False):
-    """Toolbar zoom rata kanan & rapat: [-] [100] [+] | [⤢/🔍]."""
+    """Toolbar zoom rata kiri: [-] [+] | [⤢/🔍] (tanpa angka persen)."""
     zoom_key = f"{prefix}_zoom_pct"
-    input_key = f"{prefix}_zoom_input"
     auto_key = f"{prefix}_auto_y"
 
     if zoom_key not in st.session_state:
         st.session_state[zoom_key] = 100
-    if input_key not in st.session_state:
-        st.session_state[input_key] = st.session_state[zoom_key]
     if auto_key not in st.session_state:
         st.session_state[auto_key] = default_auto
 
-    _, toolbar = st.columns([6, 4], gap="small")
+    toolbar = st.container()
     with toolbar:
         st.markdown('<div class="zoom-toolbar-marker"></div>', unsafe_allow_html=True)
-        c_minus, c_num, c_plus, c_div, c_fit = st.columns([1, 1.4, 1, 0.4, 1], gap="small")
+        c_minus, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1], gap="small")
 
         with c_minus:
-            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom (-50%)"):
-                new_val = max(10, int(st.session_state[zoom_key]) - 50)
-                st.session_state[zoom_key] = new_val
-                st.session_state[input_key] = new_val
-                st.session_state.pop(f"{prefix}_custom_x", None)
-                st.session_state.pop(f"{prefix}_custom_y", None)
+            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom"):
+                st.session_state[zoom_key] = max(25, int(st.session_state[zoom_key]) - 25)
                 st.rerun()
 
-        with c_num:
-            def _on_zoom_type():
-                val = int(np.clip(st.session_state[input_key], 10, 1000))
-                st.session_state[zoom_key] = val
-                st.session_state[input_key] = val
-                st.session_state.pop(f"{prefix}_custom_x", None)
-                st.session_state.pop(f"{prefix}_custom_y", None)
-
-            st.number_input(
-                "Zoom (%)",
-                min_value=10,
-                max_value=1000,
-                step=50,
-                key=input_key,
-                on_change=_on_zoom_type,
-                label_visibility="collapsed",
-                help="Ketik persentase zoom (10–1000%)",
-            )
-
         with c_plus:
-            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom (+50%)"):
-                new_val = min(1000, int(st.session_state[zoom_key]) + 50)
-                st.session_state[zoom_key] = new_val
-                st.session_state[input_key] = new_val
-                st.session_state.pop(f"{prefix}_custom_x", None)
-                st.session_state.pop(f"{prefix}_custom_y", None)
+            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom"):
+                st.session_state[zoom_key] = min(1000, int(st.session_state[zoom_key]) + 50)
                 st.rerun()
 
         with c_div:
@@ -220,10 +198,8 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
             )
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
-                st.session_state[zoom_key] = 100
-                st.session_state[input_key] = 100
-                st.session_state.pop(f"{prefix}_custom_x", None)
-                st.session_state.pop(f"{prefix}_custom_y", None)
+                if st.session_state[auto_key]:
+                    st.session_state[zoom_key] = 100
                 st.rerun()
 
     st.markdown(
@@ -257,7 +233,7 @@ st.caption(
 st.caption("Penjelasan selengkapnya dapat dilihat pada artikel pada tautan berikut: (*link artikel setelah terbit*)")
 
 st.sidebar.header("Input Awal")
-theta = st.sidebar.number_input("Nilai Theta (θ)", min_value=0.1, value=1.0, step=0.1)
+theta = st.sidebar.number_input("Nilai Theta (θ)", min_value=0.01, value=1.0, step=0.01, format="%.4f")
 k_objects = st.sidebar.number_input("Banyak Objek Alternatif (k)", min_value=1, value=2, step=1)
 n_evaluators = st.sidebar.number_input("Banyak Penilai (n)", min_value=1, value=2, step=1)
 m_params = st.sidebar.number_input("Banyak Pasangan Kriteria (m)", min_value=1, value=3, step=1)
@@ -311,10 +287,10 @@ for i in range(k_objects):
 
 if st.button("Hitung dan Tampilkan Peringkat", type="primary"):
     ideal_matrix = np.array([
-        df.drop(columns=["Pasangan Kriteria"]).to_numpy(dtype=float) for df in ideal_data
+        df.drop(columns=["Pasangan Kriteria"]).to_numpy(dtype=np.float64) for df in ideal_data
     ])
     objects_matrices = [
-        np.array([df.drop(columns=["Pasangan Kriteria"]).to_numpy(dtype=float) for df in obj_eval_data])
+        np.array([df.drop(columns=["Pasangan Kriteria"]).to_numpy(dtype=np.float64) for df in obj_eval_data])
         for obj_eval_data in objects_data
     ]
 
@@ -336,7 +312,7 @@ if "df_results" in st.session_state:
     st.markdown("---")
     st.subheader("Hasil Perhitungan dan Analisis Peringkat")
     st.success(
-        f"Berdasarkan nilai koefisien korelasi tertinggi (θ = {base_theta}), "
+        f"Berdasarkan nilai koefisien korelasi tertinggi (θ = {base_theta:.4f}), "
         f"objek alternatif terbaik adalah **{best_label}**."
     )
     st.table(df_results)
@@ -347,11 +323,11 @@ if "df_results" in st.session_state:
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
-        theta_min = st.number_input("θ Minimum Uji", min_value=0.05, max_value=10.0, value=0.2, step=0.1)
+        theta_min = st.number_input("θ Minimum Uji", min_value=0.01, max_value=10.0, value=0.2, step=0.01, format="%.4f")
     with col_s2:
-        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
+        theta_max = st.number_input("θ Maksimum Uji", min_value=0.05, max_value=50.0, value=5.0, step=0.05, format="%.4f")
     with col_s3:
-        theta_steps = st.slider("Banyak Titik Uji θ", min_value=20, max_value=500, value=160)
+        theta_steps = st.slider("Banyak Titik Uji θ", min_value=50, max_value=2000, value=800)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
@@ -379,43 +355,35 @@ if "df_results" in st.session_state:
                 })
 
         df_delta_long = pd.DataFrame(records_delta)
-        df_cross = find_intersections(theta_grid, delta_series, obj_labels)
+        df_cross = find_intersections(ideal_matrix, objects_matrices, theta_grid, delta_series, obj_labels)
 
         st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
 
         zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
-        full_x_span = max(float(theta_max - theta_min), 1e-9)
-
-        if "curve_custom_x" in st.session_state:
-            x_domain = st.session_state["curve_custom_x"]
-        else:
-            x_span = full_x_span * (100.0 / zoom_pct)
-            x_center = 0.5 * (float(theta_min) + float(theta_max))
-            x_domain = [
-                max(float(theta_min), x_center - 0.5 * x_span),
-                min(float(theta_max), x_center + 0.5 * x_span),
-            ]
-            if zoom_pct == 100:
-                x_domain = [float(theta_min), float(theta_max)]
-
         min_d = float(df_delta_long["delta"].min())
         max_d = float(df_delta_long["delta"].max())
-        pad = max((max_d - min_d) * 0.15, 1e-4)
+        pad = max((max_d - min_d) * 0.15, 1e-6)
 
-        if "curve_custom_y" in st.session_state:
-            y_domain = st.session_state["curve_custom_y"]
+        if auto_y:
+            base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
         else:
-            if auto_y:
-                base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
-            else:
-                base_low, base_high = 0.0, 1.0
+            base_low, base_high = 0.0, 1.0
 
-            center_y = 0.5 * (base_low + base_high)
-            half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
-            y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
+        center_y = 0.5 * (base_low + base_high)
+        half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
+        y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
 
-        zoom_selection = alt.selection_interval(bind="scales", name="grid_zoom")
+        x_span = float(theta_max - theta_min) * (100.0 / zoom_pct)
+        x_center = 0.5 * (float(theta_min) + float(theta_max))
+        x_domain = [
+            max(float(theta_min), x_center - 0.5 * x_span),
+            min(float(theta_max), x_center + 0.5 * x_span),
+        ]
+        if zoom_pct == 100:
+            x_domain = [float(theta_min), float(theta_max)]
+
+        zoom_selection = alt.selection_interval(bind="scales")
 
         chart_curve = (
             alt.Chart(df_delta_long)
@@ -434,8 +402,8 @@ if "df_results" in st.session_state:
                 color=alt.Color("Objek:N", title="Objek Alternatif"),
                 tooltip=[
                     alt.Tooltip("Objek:N", title="Objek"),
-                    alt.Tooltip("theta:Q", title="θ", format=".4f"),
-                    alt.Tooltip("delta:Q", title="δ", format=".8f"),
+                    alt.Tooltip("theta:Q", title="θ", format=".8f"),
+                    alt.Tooltip("delta:Q", title="δ", format=".12f"),
                 ],
             )
             .add_params(zoom_selection)
@@ -463,32 +431,11 @@ if "df_results" in st.session_state:
                     tooltip=[
                         alt.Tooltip("Keterangan:N", title="Status"),
                         alt.Tooltip("Pasangan:N", title="Titik Potong"),
-                        alt.Tooltip("theta:Q", title="θ Potong", format=".4f"),
-                        alt.Tooltip("delta:Q", title="δ Potong", format=".8f"),
+                        alt.Tooltip("theta:Q", title="θ Potong", format=".10f"),
+                        alt.Tooltip("delta:Q", title="δ Potong", format=".12f"),
                     ],
                 )
             )
             layers.append(cross_points)
 
-        event = st.altair_chart(
-            alt.layer(*layers),
-            use_container_width=True,
-            on_select="rerun",
-            key="curve_chart_event",
-        )
-
-        # Sinkronkan persentase zoom saat pengguna melakukan zoom/pan langsung di grafik
-        if event and hasattr(event, "selection") and "grid_zoom" in event.selection:
-            sel = event.selection["grid_zoom"]
-            if isinstance(sel, dict) and "theta" in sel and len(sel["theta"]) == 2:
-                new_x = [float(sel["theta"][0]), float(sel["theta"][1])]
-                st.session_state["curve_custom_x"] = new_x
-                if "delta" in sel and len(sel["delta"]) == 2:
-                    st.session_state["curve_custom_y"] = [float(sel["delta"][0]), float(sel["delta"][1])]
-
-                cur_span = max(new_x[1] - new_x[0], 1e-9)
-                synced_pct = int(np.clip(round((full_x_span / cur_span) * 100.0), 10, 1000))
-                if synced_pct != st.session_state.get("curve_zoom_pct"):
-                    st.session_state["curve_zoom_pct"] = synced_pct
-                    st.session_state["curve_zoom_input"] = synced_pct
-                    st.rerun()
+        st.altair_chart(alt.layer(*layers), use_container_width=True)
