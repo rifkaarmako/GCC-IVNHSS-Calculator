@@ -324,11 +324,11 @@ if "df_results" in st.session_state:
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
-        theta_min = st.number_input("θ Minimum Uji", min_value=0.05, max_value=10.0, value=0.2, step=0.1)
+        theta_min = st.number_input("θ Minimum Uji", min_value=0.0001, max_value=1000.0, value=0.2, step=0.1)
     with col_s2:
-        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
+        theta_max = st.number_input("θ Maksimum Uji", min_value=0.0002, max_value=999.0, value=5.0, step=0.5)
     with col_s3:
-        theta_steps = st.slider("Banyak Titik Uji θ", min_value=20, max_value=500, value=160)
+        theta_steps = st.slider("Banyak Titik Uji θ", min_value=10, max_value=500, value=160)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
