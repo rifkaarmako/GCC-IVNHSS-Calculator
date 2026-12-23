@@ -93,8 +93,10 @@ def inject_compact_toolbar_css():
         """
         <style>
         div[data-testid="stHorizontalBlock"].zoom-toolbar {
-            gap: 0.15rem !important;
+            gap: 0.12rem !important;
             align-items: center !important;
+            justify-content: flex-end !important;
+            margin-left: auto !important;
             width: fit-content !important;
             background: #262730;
             padding: 2px 6px;
@@ -118,7 +120,7 @@ def inject_compact_toolbar_css():
             background: rgba(255,255,255,0.12) !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] {
-            width: 84px !important;
+            width: 82px !important;
             margin-bottom: 0 !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] input {
@@ -132,7 +134,10 @@ def inject_compact_toolbar_css():
             color: #fafafa !important;
             border-radius: 4px !important;
         }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] button {
+        /* Hapus tombol stepper +/- bawaan number_input di semua versi Streamlit */
+        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] button,
+        div[data-testid="stHorizontalBlock"].zoom-toolbar [data-testid="stNumberInputStepDown"],
+        div[data-testid="stHorizontalBlock"].zoom-toolbar [data-testid="stNumberInputStepUp"] {
             display: none !important;
         }
         .zoom-divider {
@@ -148,42 +153,58 @@ def inject_compact_toolbar_css():
 
 
 def render_zoom_toolbar(prefix: str, default_auto: bool = False):
-    """Toolbar zoom rapat: [-] [100] [+] | [⤢/🔍]."""
+    """Toolbar zoom rata kanan & rapat: [-] [100] [+] | [⤢/🔍]."""
     zoom_key = f"{prefix}_zoom_pct"
+    input_key = f"{prefix}_zoom_input"
     auto_key = f"{prefix}_auto_y"
 
     if zoom_key not in st.session_state:
         st.session_state[zoom_key] = 100
+    if input_key not in st.session_state:
+        st.session_state[input_key] = st.session_state[zoom_key]
     if auto_key not in st.session_state:
         st.session_state[auto_key] = default_auto
 
-    toolbar = st.container()
+    _, toolbar = st.columns([6, 4], gap="small")
     with toolbar:
         st.markdown('<div class="zoom-toolbar-marker"></div>', unsafe_allow_html=True)
-        c_minus, c_num, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1, 1], gap="small")
+        c_minus, c_num, c_plus, c_div, c_fit = st.columns([1, 1.4, 1, 0.4, 1], gap="small")
 
         with c_minus:
             if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom (-50%)"):
-                st.session_state[zoom_key] = max(10, int(st.session_state[zoom_key]) - 50)
+                new_val = max(10, int(st.session_state[zoom_key]) - 50)
+                st.session_state[zoom_key] = new_val
+                st.session_state[input_key] = new_val
+                st.session_state.pop(f"{prefix}_custom_x", None)
+                st.session_state.pop(f"{prefix}_custom_y", None)
                 st.rerun()
 
         with c_num:
-            typed_zoom = st.number_input(
+            def _on_zoom_type():
+                val = int(np.clip(st.session_state[input_key], 10, 1000))
+                st.session_state[zoom_key] = val
+                st.session_state[input_key] = val
+                st.session_state.pop(f"{prefix}_custom_x", None)
+                st.session_state.pop(f"{prefix}_custom_y", None)
+
+            st.number_input(
                 "Zoom (%)",
                 min_value=10,
                 max_value=1000,
-                value=int(st.session_state[zoom_key]),
                 step=50,
-                key=f"{prefix}_zoom_input",
+                key=input_key,
+                on_change=_on_zoom_type,
                 label_visibility="collapsed",
                 help="Ketik persentase zoom (10–1000%)",
             )
-            if typed_zoom != st.session_state[zoom_key]:
-                st.session_state[zoom_key] = int(typed_zoom)
 
         with c_plus:
             if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom (+50%)"):
-                st.session_state[zoom_key] = min(1000, int(st.session_state[zoom_key]) + 50)
+                new_val = min(1000, int(st.session_state[zoom_key]) + 50)
+                st.session_state[zoom_key] = new_val
+                st.session_state[input_key] = new_val
+                st.session_state.pop(f"{prefix}_custom_x", None)
+                st.session_state.pop(f"{prefix}_custom_y", None)
                 st.rerun()
 
         with c_div:
@@ -199,8 +220,10 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
             )
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
-                if st.session_state[auto_key]:
-                    st.session_state[zoom_key] = 100
+                st.session_state[zoom_key] = 100
+                st.session_state[input_key] = 100
+                st.session_state.pop(f"{prefix}_custom_x", None)
+                st.session_state.pop(f"{prefix}_custom_y", None)
                 st.rerun()
 
     st.markdown(
@@ -324,11 +347,11 @@ if "df_results" in st.session_state:
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
-        theta_min = st.number_input("θ Minimum Uji", min_value=0.0001, max_value=1000.0, value=0.2, step=0.1)
+        theta_min = st.number_input("θ Minimum Uji", min_value=0.05, max_value=10.0, value=0.2, step=0.1)
     with col_s2:
-        theta_max = st.number_input("θ Maksimum Uji", min_value=0.0002, max_value=999.0, value=5.0, step=0.5)
+        theta_max = st.number_input("θ Maksimum Uji", min_value=0.2, max_value=50.0, value=5.0, step=0.5)
     with col_s3:
-        theta_steps = st.slider("Banyak Titik Uji θ", min_value=10, max_value=500, value=160)
+        theta_steps = st.slider("Banyak Titik Uji θ", min_value=20, max_value=500, value=160)
 
     if theta_max <= theta_min:
         st.warning("Pastikan **θ Maksimum Uji** lebih besar daripada **θ Minimum Uji**.")
@@ -362,29 +385,37 @@ if "df_results" in st.session_state:
 
         zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
+        full_x_span = max(float(theta_max - theta_min), 1e-9)
+
+        if "curve_custom_x" in st.session_state:
+            x_domain = st.session_state["curve_custom_x"]
+        else:
+            x_span = full_x_span * (100.0 / zoom_pct)
+            x_center = 0.5 * (float(theta_min) + float(theta_max))
+            x_domain = [
+                max(float(theta_min), x_center - 0.5 * x_span),
+                min(float(theta_max), x_center + 0.5 * x_span),
+            ]
+            if zoom_pct == 100:
+                x_domain = [float(theta_min), float(theta_max)]
+
         min_d = float(df_delta_long["delta"].min())
         max_d = float(df_delta_long["delta"].max())
         pad = max((max_d - min_d) * 0.15, 1e-4)
 
-        if auto_y:
-            base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
+        if "curve_custom_y" in st.session_state:
+            y_domain = st.session_state["curve_custom_y"]
         else:
-            base_low, base_high = 0.0, 1.0
+            if auto_y:
+                base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
+            else:
+                base_low, base_high = 0.0, 1.0
 
-        center_y = 0.5 * (base_low + base_high)
-        half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
-        y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
+            center_y = 0.5 * (base_low + base_high)
+            half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
+            y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
 
-        x_span = float(theta_max - theta_min) * (100.0 / zoom_pct)
-        x_center = 0.5 * (float(theta_min) + float(theta_max))
-        x_domain = [
-            max(float(theta_min), x_center - 0.5 * x_span),
-            min(float(theta_max), x_center + 0.5 * x_span),
-        ]
-        if zoom_pct == 100:
-            x_domain = [float(theta_min), float(theta_max)]
-
-        zoom_selection = alt.selection_interval(bind="scales")
+        zoom_selection = alt.selection_interval(bind="scales", name="grid_zoom")
 
         chart_curve = (
             alt.Chart(df_delta_long)
@@ -439,4 +470,25 @@ if "df_results" in st.session_state:
             )
             layers.append(cross_points)
 
-        st.altair_chart(alt.layer(*layers), use_container_width=True)
+        event = st.altair_chart(
+            alt.layer(*layers),
+            use_container_width=True,
+            on_select="rerun",
+            key="curve_chart_event",
+        )
+
+        # Sinkronkan persentase zoom saat pengguna melakukan zoom/pan langsung di grafik
+        if event and hasattr(event, "selection") and "grid_zoom" in event.selection:
+            sel = event.selection["grid_zoom"]
+            if isinstance(sel, dict) and "theta" in sel and len(sel["theta"]) == 2:
+                new_x = [float(sel["theta"][0]), float(sel["theta"][1])]
+                st.session_state["curve_custom_x"] = new_x
+                if "delta" in sel and len(sel["delta"]) == 2:
+                    st.session_state["curve_custom_y"] = [float(sel["delta"][0]), float(sel["delta"][1])]
+
+                cur_span = max(new_x[1] - new_x[0], 1e-9)
+                synced_pct = int(np.clip(round((full_x_span / cur_span) * 100.0), 10, 1000))
+                if synced_pct != st.session_state.get("curve_zoom_pct"):
+                    st.session_state["curve_zoom_pct"] = synced_pct
+                    st.session_state["curve_zoom_input"] = synced_pct
+                    st.rerun()
