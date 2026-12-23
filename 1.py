@@ -228,7 +228,7 @@ inject_compact_toolbar_css()
 st.title("Kalkulator Koefisien Korelasi Diperumum pada IVNHSS")
 st.caption(
     "Perhitungan Energi Informasional, Ukuran Korelasi, dan Koefisien Korelasi "
-    "Diperumum pada *Interval-Valued Neutrosophic Hypersoft Set*, serta Analisis Sensitivitas & Visualisasinya"
+    "Diperumum pada *Interval-Valued Neutrosophic Hypersoft Set*, serta Analisis Sensitivitas dan Visualisasinya"
 )
 st.caption("Penjelasan selengkapnya dapat dilihat pada artikel pada tautan berikut: (*link artikel setelah terbit*)")
 
@@ -319,7 +319,7 @@ if "df_results" in st.session_state:
 
     # --- 3. ANALISIS SENSITIVITAS ---
     st.markdown("---")
-    st.subheader("3. Analisis Sensitivitas & Visualisasi")
+    st.subheader("3. Analisis Sensitivitas dan Visualisasi")
 
     col_s1, col_s2, col_s3 = st.columns(3)
     with col_s1:
