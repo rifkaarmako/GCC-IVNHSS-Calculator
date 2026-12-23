@@ -1,6 +1,5 @@
 import io
 import altair as alt
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -90,13 +89,6 @@ def find_intersections(theta_grid, delta_series, obj_labels):
     return pd.DataFrame(intersections)
 
 
-def fig_to_png_bytes(fig):
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=300, bbox_inches="tight")
-    buf.seek(0)
-    return buf.getvalue()
-
-
 def inject_compact_toolbar_css():
     st.markdown(
         """
@@ -126,24 +118,6 @@ def inject_compact_toolbar_css():
         div[data-testid="stHorizontalBlock"].zoom-toolbar button:hover {
             background: rgba(255,255,255,0.12) !important;
         }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] {
-            width: 78px !important;
-            margin-bottom: 0 !important;
-        }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] input {
-            height: 30px !important;
-            min-height: 30px !important;
-            padding: 0 6px !important;
-            text-align: center !important;
-            font-weight: 600 !important;
-            font-size: 0.85rem !important;
-            background: #16171d !important;
-            color: #fafafa !important;
-            border-radius: 4px !important;
-        }
-        div[data-testid="stHorizontalBlock"].zoom-toolbar div[data-testid="stNumberInput"] button {
-            display: none !important;
-        }
         .zoom-divider {
             color: rgba(250,250,250,0.35);
             padding: 0 4px;
@@ -157,42 +131,28 @@ def inject_compact_toolbar_css():
 
 
 def render_zoom_toolbar(prefix: str, default_auto: bool = False):
-    """Toolbar zoom rapat: [-] [100] [+] | [⤢/🔍]."""
-    zoom_key = f"{prefix}_zoom_pct"
+    """Toolbar zoom rapat tanpa persen: [-] [+] | [⤢/🔍]."""
+    scale_key = f"{prefix}_scale"
     auto_key = f"{prefix}_auto_y"
 
-    if zoom_key not in st.session_state:
-        st.session_state[zoom_key] = 100
+    if scale_key not in st.session_state:
+        st.session_state[scale_key] = 1.0
     if auto_key not in st.session_state:
         st.session_state[auto_key] = default_auto
 
     toolbar = st.container()
     with toolbar:
         st.markdown('<div class="zoom-toolbar-marker"></div>', unsafe_allow_html=True)
-        c_minus, c_num, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1, 1], gap="small")
+        c_minus, c_plus, c_div, c_fit = st.columns([1, 1, 1, 1], gap="small")
 
         with c_minus:
-            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom (-25%)"):
-                st.session_state[zoom_key] = max(25, int(st.session_state[zoom_key]) - 25)
+            if st.button("−", key=f"{prefix}_zoom_out", help="Perkecil zoom"):
+                st.session_state[scale_key] = max(0.25, round(st.session_state[scale_key] - 0.25, 2))
                 st.rerun()
 
-        with c_num:
-            typed_zoom = st.number_input(
-                "Zoom (%)",
-                min_value=25,
-                max_value=500,
-                value=int(st.session_state[zoom_key]),
-                step=25,
-                key=f"{prefix}_zoom_input",
-                label_visibility="collapsed",
-                help="Ketik persentase zoom (25–500%)",
-            )
-            if typed_zoom != st.session_state[zoom_key]:
-                st.session_state[zoom_key] = int(typed_zoom)
-
         with c_plus:
-            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom (+25%)"):
-                st.session_state[zoom_key] = min(500, int(st.session_state[zoom_key]) + 25)
+            if st.button("+", key=f"{prefix}_zoom_in", help="Perbesar zoom"):
+                st.session_state[scale_key] = min(5.0, round(st.session_state[scale_key] + 0.25, 2))
                 st.rerun()
 
         with c_div:
@@ -209,7 +169,7 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
                 if st.session_state[auto_key]:
-                    st.session_state[zoom_key] = 100
+                    st.session_state[scale_key] = 1.0
                 st.rerun()
 
     st.markdown(
@@ -229,7 +189,7 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
         unsafe_allow_html=True,
     )
 
-    return int(st.session_state[zoom_key]), bool(st.session_state[auto_key])
+    return float(st.session_state[scale_key]), bool(st.session_state[auto_key])
 
 
 st.set_page_config(page_title="Kalkulator IVNHSS", layout="wide")
@@ -346,13 +306,10 @@ if "df_results" in st.session_state:
         obj_labels = [f"u_{i+1}" for i in range(len(objects_matrices))]
 
         delta_series = {lbl: [] for lbl in obj_labels}
-        rank_series = {lbl: [] for lbl in obj_labels}
         records_delta = []
-        records_rank = []
 
         for th in theta_grid:
             df_th = compute_ranking(ideal_matrix, objects_matrices, float(th))
-            rank_map = {row["Objek Alternatif"]: int(idx) for idx, row in df_th.iterrows()}
             delta_map = {
                 row["Objek Alternatif"]: float(row["Koefisien Korelasi (δ)"])
                 for _, row in df_th.iterrows()
@@ -360,193 +317,102 @@ if "df_results" in st.session_state:
 
             for lbl in obj_labels:
                 val_delta = delta_map[lbl]
-                val_rank = rank_map[lbl]
                 delta_series[lbl].append(val_delta)
-                rank_series[lbl].append(val_rank)
                 records_delta.append({
                     "theta": float(th),
                     "Objek": lbl,
                     "delta": val_delta,
                 })
-                records_rank.append({
-                    "theta": float(th),
-                    "Objek": lbl,
-                    "Peringkat": val_rank,
-                })
 
         df_delta_long = pd.DataFrame(records_delta)
-        df_rank_long = pd.DataFrame(records_rank)
         df_cross = find_intersections(theta_grid, delta_series, obj_labels)
 
-        tab_curve, tab_rank = st.tabs([
-            "Kurva δ terhadap θ",
-            "Heatmap Stabilitas Peringkat",
-        ])
+        st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
 
-        with tab_curve:
-            st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
+        zoom_scale, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
-            zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
+        min_d = float(df_delta_long["delta"].min())
+        max_d = float(df_delta_long["delta"].max())
+        pad = max((max_d - min_d) * 0.15, 1e-4)
 
-            min_d = float(df_delta_long["delta"].min())
-            max_d = float(df_delta_long["delta"].max())
-            pad = max((max_d - min_d) * 0.15, 1e-4)
+        if auto_y:
+            base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
+        else:
+            base_low, base_high = 0.0, 1.0
 
-            if auto_y:
-                base_low, base_high = max(0.0, min_d - pad), min(1.0, max_d + pad)
-            else:
-                base_low, base_high = 0.0, 1.0
+        center_y = 0.5 * (base_low + base_high)
+        half_span = 0.5 * (base_high - base_low) / zoom_scale
+        y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
 
-            center_y = 0.5 * (base_low + base_high)
-            half_span = 0.5 * (base_high - base_low) * (100.0 / zoom_pct)
-            y_domain = [max(0.0, center_y - half_span), min(1.0, center_y + half_span)]
-
-            x_span = float(theta_max - theta_min) * (100.0 / zoom_pct)
+        if zoom_scale == 1.0:
+            x_domain = [float(theta_min), float(theta_max)]
+        else:
+            x_span = float(theta_max - theta_min) / zoom_scale
             x_center = 0.5 * (float(theta_min) + float(theta_max))
             x_domain = [
                 max(float(theta_min), x_center - 0.5 * x_span),
                 min(float(theta_max), x_center + 0.5 * x_span),
             ]
-            if zoom_pct == 100:
-                x_domain = [float(theta_min), float(theta_max)]
 
-            zoom_selection = alt.selection_interval(bind="scales")
+        zoom_selection = alt.selection_interval(bind="scales")
 
-            chart_curve = (
-                alt.Chart(df_delta_long)
-                .mark_line(strokeWidth=2.2)
+        chart_curve = (
+            alt.Chart(df_delta_long)
+            .mark_line(strokeWidth=2.2)
+            .encode(
+                x=alt.X(
+                    "theta:Q",
+                    title="Parameter θ",
+                    scale=alt.Scale(domain=x_domain, nice=False),
+                ),
+                y=alt.Y(
+                    "delta:Q",
+                    title="Koefisien Korelasi (δ)",
+                    scale=alt.Scale(domain=y_domain, zero=False),
+                ),
+                color=alt.Color("Objek:N", title="Objek Alternatif"),
+                tooltip=[
+                    alt.Tooltip("Objek:N", title="Objek"),
+                    alt.Tooltip("theta:Q", title="θ", format=".4f"),
+                    alt.Tooltip("delta:Q", title="δ", format=".8f"),
+                ],
+            )
+            .add_params(zoom_selection)
+            .properties(height=430)
+        )
+
+        base_rule = (
+            alt.Chart(pd.DataFrame({"theta": [base_theta]}))
+            .mark_rule(color="crimson", strokeDash=[5, 5])
+            .encode(x="theta:Q")
+        )
+
+        layers = [chart_curve, base_rule]
+
+        if not df_cross.empty:
+            df_cross_plot = df_cross.copy()
+            df_cross_plot["Keterangan"] = "Titik Potong"
+
+            cross_points = (
+                alt.Chart(df_cross_plot)
+                .mark_point(
+                    size=130,
+                    filled=True,
+                    color="#ff1e56",
+                    stroke="#ffffff",
+                    strokeWidth=2.0,
+                )
                 .encode(
-                    x=alt.X(
-                        "theta:Q",
-                        title="Parameter θ",
-                        scale=alt.Scale(domain=x_domain, nice=False),
-                    ),
-                    y=alt.Y(
-                        "delta:Q",
-                        title="Koefisien Korelasi (δ)",
-                        scale=alt.Scale(domain=y_domain, zero=False),
-                    ),
-                    color=alt.Color("Objek:N", title="Objek Alternatif"),
+                    x=alt.X("theta:Q", scale=alt.Scale(domain=x_domain, nice=False)),
+                    y=alt.Y("delta:Q", scale=alt.Scale(domain=y_domain, zero=False)),
                     tooltip=[
-                        alt.Tooltip("Objek:N", title="Objek"),
-                        alt.Tooltip("theta:Q", title="θ", format=".4f"),
-                        alt.Tooltip("delta:Q", title="δ", format=".8f"),
+                        alt.Tooltip("Keterangan:N", title="Status"),
+                        alt.Tooltip("Pasangan:N", title="Titik Potong"),
+                        alt.Tooltip("theta:Q", title="θ Potong", format=".4f"),
+                        alt.Tooltip("delta:Q", title="δ Potong", format=".8f"),
                     ],
                 )
-                .add_params(zoom_selection)
-                .properties(height=430)
             )
+            layers.append(cross_points)
 
-            base_rule = (
-                alt.Chart(pd.DataFrame({"theta": [base_theta]}))
-                .mark_rule(color="crimson", strokeDash=[5, 5])
-                .encode(x="theta:Q")
-            )
-
-            layers = [chart_curve, base_rule]
-
-            if not df_cross.empty:
-                df_cross_plot = df_cross.copy()
-                df_cross_plot["Keterangan"] = "Titik Potong"
-
-                cross_points = (
-                    alt.Chart(df_cross_plot)
-                    .mark_point(
-                        size=130,
-                        filled=True,
-                        color="#ff1e56",
-                        stroke="#ffffff",
-                        strokeWidth=2.0,
-                    )
-                    .encode(
-                        x=alt.X("theta:Q", scale=alt.Scale(domain=x_domain, nice=False)),
-                        y=alt.Y("delta:Q", scale=alt.Scale(domain=y_domain, zero=False)),
-                        tooltip=[
-                            alt.Tooltip("Keterangan:N", title="Status"),
-                            alt.Tooltip("Pasangan:N", title="Titik Potong"),
-                            alt.Tooltip("theta:Q", title="θ Potong", format=".4f"),
-                            alt.Tooltip("delta:Q", title="δ Potong", format=".8f"),
-                        ],
-                    )
-                )
-                layers.append(cross_points)
-
-            st.altair_chart(alt.layer(*layers), use_container_width=True)
-
-        with tab_rank:
-            st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Peringkat 1 menunjukkan objek terbaik.")
-
-            rank_zoom_pct, _ = render_zoom_toolbar("rank", default_auto=False)
-
-            step_theta = (float(theta_max) - float(theta_min)) / max(int(theta_steps) - 1, 1)
-            df_rank_plot = df_rank_long.copy()
-            df_rank_plot["theta_start"] = df_rank_plot["theta"] - step_theta / 2.0
-            df_rank_plot["theta_end"] = df_rank_plot["theta"] + step_theta / 2.0
-
-            x_span_r = float(theta_max - theta_min) * (100.0 / rank_zoom_pct)
-            x_center_r = 0.5 * (float(theta_min) + float(theta_max))
-            x_domain_r = [
-                max(float(theta_min), x_center_r - 0.5 * x_span_r),
-                min(float(theta_max), x_center_r + 0.5 * x_span_r),
-            ]
-            if rank_zoom_pct == 100:
-                x_domain_r = [float(theta_min), float(theta_max)]
-
-            rank_zoom_sel = alt.selection_interval(bind="scales")
-
-            chart_rank_alt = (
-                alt.Chart(df_rank_plot)
-                .mark_rect()
-                .encode(
-                    x=alt.X(
-                        "theta_start:Q",
-                        title="Parameter θ",
-                        scale=alt.Scale(domain=x_domain_r, nice=False),
-                    ),
-                    x2="theta_end:Q",
-                    y=alt.Y("Objek:N", title="Objek Alternatif"),
-                    color=alt.Color(
-                        "Peringkat:O",
-                        title="Peringkat",
-                        scale=alt.Scale(scheme="viridis", reverse=True),
-                    ),
-                    tooltip=[
-                        alt.Tooltip("Objek:N", title="Objek"),
-                        alt.Tooltip("theta:Q", title="θ", format=".4f"),
-                        alt.Tooltip("Peringkat:Q", title="Peringkat"),
-                    ],
-                )
-                .add_params(rank_zoom_sel)
-                .properties(height=max(220, 65 * len(obj_labels) + 60))
-            )
-
-            st.altair_chart(chart_rank_alt, use_container_width=True)
-
-            df_rank_table = pd.DataFrame(rank_series, index=np.round(theta_grid, 4)).T
-            df_rank_table.index.name = "Objek Alternatif"
-            st.dataframe(df_rank_table, use_container_width=True)
-
-            rank_matrix = np.array([rank_series[lbl] for lbl in obj_labels], dtype=float)
-            fig_rank, ax = plt.subplots(figsize=(9, max(3.2, 0.55 * len(obj_labels) + 1.5)))
-            ax.imshow(
-                rank_matrix,
-                aspect="auto",
-                cmap="YlGnBu_r",
-                origin="upper",
-                extent=[float(theta_min), float(theta_max), len(obj_labels) - 0.5, -0.5],
-            )
-            ax.set_yticks(np.arange(len(obj_labels)))
-            ax.set_yticklabels(obj_labels)
-            ax.set_xlabel("Parameter θ")
-            ax.set_ylabel("Objek Alternatif")
-            ax.set_title("Heatmap Perubahan Peringkat (1 = Terbaik)")
-
-            st.download_button(
-                "🖼️",
-                data=fig_to_png_bytes(fig_rank),
-                file_name="heatmap_peringkat_theta.png",
-                mime="image/png",
-                help="Unduh Heatmap Peringkat (PNG)",
-            )
-            plt.close(fig_rank)
-            
+        st.altair_chart(alt.layer(*layers), use_container_width=True)
