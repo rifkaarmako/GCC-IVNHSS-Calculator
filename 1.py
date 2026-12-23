@@ -192,9 +192,9 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
             is_auto = st.session_state[auto_key]
             icon = "🔍" if is_auto else "⤢"
             tip = (
-                "Mode zoom otomatis aktif (klik untuk skala penuh [0, 1])"
+                "Zoom otomatis"
                 if is_auto
-                else "Skala penuh [0, 1] aktif (klik untuk zoom otomatis fokus gap sempit)"
+                else "Skala penuh [0, 1]"
             )
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
@@ -228,7 +228,7 @@ inject_compact_toolbar_css()
 st.title("Kalkulator Koefisien Korelasi Diperumum pada IVNHSS")
 st.caption(
     "Perhitungan Energi Informasional, Ukuran Korelasi, dan Koefisien Korelasi "
-    "Diperumum pada *Interval-Valued Neutrosophic Hypersoft Set*"
+    "Diperumum pada *Interval-Valued Neutrosophic Hypersoft Set*, serta Analisis Sensitivitas & Visualisasinya"
 )
 st.caption("Penjelasan selengkapnya dapat dilihat pada artikel pada tautan berikut: (*link artikel setelah terbit*)")
 
@@ -310,9 +310,9 @@ if "df_results" in st.session_state:
     best_label = ", ".join(best_objs)
 
     st.markdown("---")
-    st.subheader("Hasil Perhitungan dan Analisis Peringkat")
+    st.subheader("Hasil Perhitungan dan Peringkat")
     st.success(
-        f"Berdasarkan nilai koefisien korelasi tertinggi (θ = {base_theta:.4f}), "
+        f"Berdasarkan nilai koefisien korelasi tertinggi untuk θ = {base_theta:.4f}, "
         f"objek alternatif terbaik adalah **{best_label}**."
     )
     st.table(df_results)
@@ -356,8 +356,6 @@ if "df_results" in st.session_state:
 
         df_delta_long = pd.DataFrame(records_delta)
         df_cross = find_intersections(ideal_matrix, objects_matrices, theta_grid, delta_series, obj_labels)
-
-        st.caption("Scroll untuk zoom in/out, drag untuk geser (pan). Titik merah/putih menandai titik potong antar-objek.")
 
         zoom_pct, auto_y = render_zoom_toolbar("curve", default_auto=False)
 
@@ -429,10 +427,9 @@ if "df_results" in st.session_state:
                     x=alt.X("theta:Q", scale=alt.Scale(domain=x_domain, nice=False)),
                     y=alt.Y("delta:Q", scale=alt.Scale(domain=y_domain, zero=False)),
                     tooltip=[
-                        alt.Tooltip("Keterangan:N", title="Status"),
                         alt.Tooltip("Pasangan:N", title="Titik Potong"),
-                        alt.Tooltip("theta:Q", title="θ Potong", format=".10f"),
-                        alt.Tooltip("delta:Q", title="δ Potong", format=".12f"),
+                        alt.Tooltip("theta:Q", title="θ=", format=".10f"),
+                        alt.Tooltip("delta:Q", title="δ=", format=".12f"),
                     ],
                 )
             )
