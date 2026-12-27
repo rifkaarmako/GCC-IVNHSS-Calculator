@@ -1,32 +1,7 @@
-import io
 import altair as alt
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-
-PUBLICATION_RC = {
-    "font.family": "DejaVu Sans",
-    "font.size": 13,
-    "axes.titlesize": 16,
-    "axes.titleweight": "bold",
-    "axes.labelsize": 14,
-    "axes.labelweight": "bold",
-    "axes.edgecolor": "#0F172A",
-    "axes.linewidth": 1.4,
-    "xtick.labelsize": 12.5,
-    "ytick.labelsize": 12.5,
-    "legend.fontsize": 12,
-    "legend.frameon": True,
-    "legend.facecolor": "#FFFFFF",
-    "legend.edgecolor": "#0F172A",
-    "lines.linewidth": 2.8,
-    "savefig.dpi": 350,
-    "savefig.bbox": "tight",
-    "savefig.pad_inches": 0.12,
-}
-
-OKABE_ITO = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
 
 
 def calc_informational_energy(matrix, theta):
@@ -142,52 +117,6 @@ def find_intersections(ideal_matrix, objects_matrices, theta_grid, delta_series,
     return pd.DataFrame(intersections)
 
 
-def inject_publication_css(pub_mode: bool):
-    if not pub_mode:
-        return
-
-    st.markdown(
-        """
-        <style>
-        #MainMenu, header, footer, [data-testid="stToolbar"], [data-testid="stDecoration"] {
-            visibility: hidden;
-            height: 0px;
-        }
-        .stApp {
-            background-color: #FFFFFF;
-            color: #0F172A;
-        }
-        .block-container {
-            max-width: 1380px;
-            padding-top: 1.5rem;
-            padding-bottom: 2.5rem;
-        }
-        html, body, [class*="css"] {
-            font-size: 17px;
-            color: #0F172A;
-        }
-        h1 { font-size: 2.05rem !important; font-weight: 700 !important; color: #0F172A !important; }
-        h2 { font-size: 1.58rem !important; font-weight: 700 !important; color: #0F172A !important; }
-        h3 { font-size: 1.28rem !important; font-weight: 650 !important; color: #0F172A !important; }
-        [data-testid="stTable"] table, [data-testid="stDataFrame"] * {
-            font-size: 15px !important;
-            color: #0F172A !important;
-        }
-        [data-testid="stTable"] th, [data-testid="stDataFrame"] th {
-            background-color: #E2E8F0 !important;
-            font-weight: 700 !important;
-            border-bottom: 2px solid #0F172A !important;
-        }
-        [data-testid="stTable"] td, [data-testid="stTable"] th {
-            border-color: #94A3B8 !important;
-            padding: 0.55rem 0.75rem !important;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def inject_compact_toolbar_css():
     st.markdown(
         """
@@ -262,7 +191,11 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
         with c_fit:
             is_auto = st.session_state[auto_key]
             icon = "🔍" if is_auto else "⤢"
-            tip = "Zoom otomatis" if is_auto else "Skala penuh [0, 1]"
+            tip = (
+                "Zoom otomatis"
+                if is_auto
+                else "Skala penuh [0, 1]"
+            )
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
                 if st.session_state[auto_key]:
@@ -289,70 +222,8 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
     return int(st.session_state[zoom_key]), bool(st.session_state[auto_key])
 
 
-def build_publication_export_buffers(df_delta_long, df_cross, x_domain, y_domain):
-    """Menghasilkan PNG 350 DPI dan SVG vektor untuk lampiran naskah."""
-    with plt.rc_context(PUBLICATION_RC):
-        fig, ax = plt.subplots(figsize=(10.5, 5.4), facecolor="#FFFFFF")
-        ax.set_facecolor("#FFFFFF")
-
-        markers = ["o", "s", "^", "D", "v", "P"]
-        obj_list = list(df_delta_long["Objek"].unique())
-
-        for idx, lbl in enumerate(obj_list):
-            sub = df_delta_long[df_delta_long["Objek"] == lbl]
-            color = OKABE_ITO[idx % len(OKABE_ITO)]
-            marker = markers[idx % len(markers)]
-            markevery = max(1, len(sub) // 12)
-            ax.plot(
-                sub["theta"].to_numpy(dtype=np.float64),
-                sub["delta"].to_numpy(dtype=np.float64),
-                label=lbl,
-                color=color,
-                marker=marker,
-                markersize=6.5,
-                markevery=markevery,
-            )
-
-        if not df_cross.empty:
-            ax.scatter(
-                df_cross["theta"].to_numpy(dtype=np.float64),
-                df_cross["delta"].to_numpy(dtype=np.float64),
-                s=110,
-                color="#D55E00",
-                edgecolors="#0F172A",
-                linewidths=1.4,
-                zorder=5,
-                label="Titik Potong",
-            )
-
-        ax.set_xlim(x_domain)
-        ax.set_ylim(y_domain)
-        ax.set_title("Sensitivitas Koefisien Korelasi (δ) Terhadap Parameter θ")
-        ax.set_xlabel("Parameter θ")
-        ax.set_ylabel("Koefisien Korelasi (δ)")
-        ax.grid(True, linestyle="--", linewidth=0.9, color="#CBD5E1")
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-        ax.legend(loc="best", ncol=2)
-        fig.tight_layout()
-
-        buf_png = io.BytesIO()
-        fig.savefig(buf_png, format="png", dpi=350)
-        buf_png.seek(0)
-
-        buf_svg = io.BytesIO()
-        fig.savefig(buf_svg, format="svg")
-        buf_svg.seek(0)
-
-        plt.close(fig)
-        return buf_png.getvalue(), buf_svg.getvalue()
-
-
 st.set_page_config(page_title="Kalkulator IVNHSS", layout="wide")
 inject_compact_toolbar_css()
-
-pub_mode = st.toggle("Mode Capture Publikasi (Kontras Tinggi & Font Besar)", value=True)
-inject_publication_css(pub_mode)
 
 st.title("Kalkulator Koefisien Korelasi Diperumum pada IVNHSS")
 st.caption(
@@ -511,30 +382,22 @@ if "df_results" in st.session_state:
             x_domain = [float(theta_min), float(theta_max)]
 
         zoom_selection = alt.selection_interval(bind="scales")
-        palette_slice = OKABE_ITO[: max(1, len(obj_labels))]
 
         chart_curve = (
             alt.Chart(df_delta_long)
-            .mark_line(strokeWidth=3.0 if pub_mode else 2.2)
+            .mark_line(strokeWidth=2.2)
             .encode(
                 x=alt.X(
                     "theta:Q",
                     title="Parameter θ",
                     scale=alt.Scale(domain=x_domain, nice=False),
-                    axis=alt.Axis(labelFontSize=13 if pub_mode else 11, titleFontSize=15 if pub_mode else 12),
                 ),
                 y=alt.Y(
                     "delta:Q",
                     title="Koefisien Korelasi (δ)",
                     scale=alt.Scale(domain=y_domain, zero=False),
-                    axis=alt.Axis(labelFontSize=13 if pub_mode else 11, titleFontSize=15 if pub_mode else 12),
                 ),
-                color=alt.Color(
-                    "Objek:N",
-                    title="Objek Alternatif",
-                    scale=alt.Scale(domain=obj_labels, range=palette_slice),
-                    legend=alt.Legend(labelFontSize=13 if pub_mode else 11, titleFontSize=14 if pub_mode else 12),
-                ),
+                color=alt.Color("Objek:N", title="Objek Alternatif"),
                 tooltip=[
                     alt.Tooltip("Objek:N", title="Objek"),
                     alt.Tooltip("theta:Q", title="θ", format=".8f"),
@@ -542,7 +405,7 @@ if "df_results" in st.session_state:
                 ],
             )
             .add_params(zoom_selection)
-            .properties(height=460 if pub_mode else 430)
+            .properties(height=430)
         )
 
         layers = [chart_curve]
@@ -554,10 +417,10 @@ if "df_results" in st.session_state:
             cross_points = (
                 alt.Chart(df_cross_plot)
                 .mark_point(
-                    size=145,
+                    size=130,
                     filled=True,
                     color="#ff1e56",
-                    stroke="#0F172A" if pub_mode else "#ffffff",
+                    stroke="#ffffff",
                     strokeWidth=2.0,
                 )
                 .encode(
@@ -573,25 +436,3 @@ if "df_results" in st.session_state:
             layers.append(cross_points)
 
         st.altair_chart(alt.layer(*layers), use_container_width=True)
-
-        png_bytes, svg_bytes = build_publication_export_buffers(
-            df_delta_long, df_cross, x_domain, y_domain
-        )
-        col_dl1, col_dl2 = st.columns(2)
-        with col_dl1:
-            st.download_button(
-                "Unduh Grafik Publikasi (PNG 350 DPI)",
-                data=png_bytes,
-                file_name="fig_sensitivitas_ivnhss.png",
-                mime="image/png",
-                use_container_width=True,
-            )
-        with col_dl2:
-            st.download_button(
-                "Unduh Grafik Vektor (SVG)",
-                data=svg_bytes,
-                file_name="fig_sensitivitas_ivnhss.svg",
-                mime="image/svg+xml",
-                use_container_width=True,
-            )
-
