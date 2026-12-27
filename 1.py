@@ -117,163 +117,19 @@ def find_intersections(ideal_matrix, objects_matrices, theta_grid, delta_series,
     return pd.DataFrame(intersections)
 
 
-def register_high_contrast_altair_theme():
-    """Tema Altair kontras tinggi (latar putih, teks gelap, garis grid jelas)."""
-    def _hc_theme():
-        return {
-            "config": {
-                "background": "#FFFFFF",
-                "view": {"fill": "#FFFFFF", "stroke": "#0F172A", "strokeWidth": 1.25},
-                "title": {"color": "#0F172A", "fontSize": 14, "fontWeight": "bold"},
-                "axis": {
-                    "domainColor": "#0F172A",
-                    "domainWidth": 1.5,
-                    "tickColor": "#0F172A",
-                    "tickSize": 6,
-                    "gridColor": "#CBD5E1",
-                    "gridDash": [3, 3],
-                    "labelColor": "#0F172A",
-                    "labelFontSize": 12,
-                    "titleColor": "#0F172A",
-                    "titleFontSize": 13,
-                    "titleFontWeight": "bold",
-                },
-                "legend": {
-                    "fillColor": "#FFFFFF",
-                    "strokeColor": "#0F172A",
-                    "strokeWidth": 1,
-                    "padding": 8,
-                    "cornerRadius": 4,
-                    "labelColor": "#0F172A",
-                    "labelFontSize": 12,
-                    "titleColor": "#0F172A",
-                    "titleFontSize": 12,
-                    "titleFontWeight": "bold",
-                },
-            }
-        }
-
-    alt.themes.register("ivnhss_high_contrast", _hc_theme)
-    alt.themes.enable("ivnhss_high_contrast")
-
-
-def inject_high_contrast_css():
+def inject_compact_toolbar_css():
     st.markdown(
         """
         <style>
-        :root {
-            --hc-bg: #FFFFFF;
-            --hc-surface: #F8FAFC;
-            --hc-ink: #0F172A;
-            --hc-muted: #334155;
-            --hc-border: #0F172A;
-            --hc-border-subtle: #64748B;
-            --hc-accent: #0033A0;
-            --hc-accent-hover: #00226B;
-            --hc-focus: #D97706;
-        }
-
-        /* Latar utama & tipografi kontras tinggi */
-        .stApp, [data-testid="stAppViewContainer"] {
-            background-color: var(--hc-bg) !important;
-            color: var(--hc-ink) !important;
-        }
-        [data-testid="stHeader"] {
-            background-color: var(--hc-bg) !important;
-            border-bottom: 1.5px solid var(--hc-border) !important;
-        }
-        h1, h2, h3, h4, p, label, .stMarkdown, .stCaption {
-            color: var(--hc-ink) !important;
-        }
-        [data-testid="stCaptionContainer"] * {
-            color: var(--hc-muted) !important;
-        }
-
-        /* Sidebar kontras tinggi */
-        [data-testid="stSidebar"] {
-            background-color: var(--hc-surface) !important;
-            border-right: 2px solid var(--hc-border) !important;
-        }
-        [data-testid="stSidebar"] * {
-            color: var(--hc-ink) !important;
-        }
-
-        /* Divider tegas */
-        hr {
-            border-color: var(--hc-border-subtle) !important;
-            opacity: 1 !important;
-        }
-
-        /* Input angka & tabs */
-        [data-testid="stNumberInput"] input,
-        [data-baseweb="input"] input {
-            background-color: #FFFFFF !important;
-            color: var(--hc-ink) !important;
-            border: 1.5px solid var(--hc-border) !important;
-            font-weight: 600 !important;
-        }
-        button[data-baseweb="tab"] {
-            color: var(--hc-muted) !important;
-            font-weight: 600 !important;
-            border-bottom: 2px solid transparent !important;
-        }
-        button[data-baseweb="tab"][aria-selected="true"] {
-            color: var(--hc-accent) !important;
-            border-bottom: 3px solid var(--hc-accent) !important;
-            background-color: #EFF6FF !important;
-        }
-
-        /* Tombol utama & fokus keyboard */
-        .stButton > button[kind="primary"],
-        button[kind="primary"] {
-            background-color: var(--hc-accent) !important;
-            color: #FFFFFF !important;
-            border: 2px solid var(--hc-ink) !important;
-            font-weight: 700 !important;
-        }
-        .stButton > button[kind="primary"]:hover,
-        button[kind="primary"]:hover {
-            background-color: var(--hc-accent-hover) !important;
-        }
-        button:focus-visible, input:focus-visible {
-            outline: 3px solid var(--hc-focus) !important;
-            outline-offset: 2px !important;
-        }
-
-        /* Tabel hasil & alert kontras tinggi */
-        [data-testid="stTable"] table {
-            border: 2px solid var(--hc-border) !important;
-            background-color: #FFFFFF !important;
-        }
-        [data-testid="stTable"] th {
-            background-color: #0F172A !important;
-            color: #FFFFFF !important;
-            font-weight: 700 !important;
-            border: 1px solid #0F172A !important;
-        }
-        [data-testid="stTable"] td {
-            color: #0F172A !important;
-            border: 1px solid #475569 !important;
-            background-color: #FFFFFF !important;
-        }
-        [data-testid="stTable"] tr:nth-child(even) td {
-            background-color: #F1F5F9 !important;
-        }
-        [data-testid="stAlert"] {
-            border: 1.5px solid var(--hc-border) !important;
-            color: var(--hc-ink) !important;
-        }
-
-        /* Toolbar zoom kontras tinggi (tetap mudah dibaca di latar terang) */
         div[data-testid="stHorizontalBlock"].zoom-toolbar {
-            gap: 0.15rem !important;
+            gap: 0.1rem !important;
             align-items: center !important;
             justify-content: flex-start !important;
             width: fit-content !important;
-            background: #0F172A;
-            padding: 3px 8px;
+            background: #262730;
+            padding: 2px 6px;
             border-radius: 6px;
-            border: 2px solid #0F172A;
+            border: 1px solid rgba(250,250,250,0.12);
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar > div {
             flex: 0 0 auto !important;
@@ -281,26 +137,22 @@ def inject_high_contrast_css():
             min-width: 0 !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar button {
-            min-height: 30px !important;
-            height: 30px !important;
-            padding: 0 9px !important;
+            min-height: 28px !important;
+            height: 28px !important;
+            padding: 0 8px !important;
             background: transparent !important;
-            border: 1px solid transparent !important;
-            color: #FFFFFF !important;
-            font-weight: 700 !important;
+            border: none !important;
+            color: #fafafa !important;
             box-shadow: none !important;
         }
         div[data-testid="stHorizontalBlock"].zoom-toolbar button:hover {
-            background: #FFFFFF !important;
-            color: #0F172A !important;
-            border-radius: 4px !important;
+            background: rgba(255,255,255,0.12) !important;
         }
         .zoom-divider {
-            color: #CBD5E1;
-            padding: 0 4px;
+            color: rgba(250,250,250,0.35);
+            padding: 0 3px;
             user-select: none;
-            font-size: 0.95rem;
-            font-weight: 700;
+            font-size: 0.9rem;
         }
         </style>
         """,
@@ -339,7 +191,11 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
         with c_fit:
             is_auto = st.session_state[auto_key]
             icon = "🔍" if is_auto else "⤢"
-            tip = "Zoom otomatis" if is_auto else "Skala penuh [0, 1]"
+            tip = (
+                "Zoom otomatis"
+                if is_auto
+                else "Skala penuh [0, 1]"
+            )
             if st.button(icon, key=f"{prefix}_fit_toggle", help=tip):
                 st.session_state[auto_key] = not is_auto
                 if st.session_state[auto_key]:
@@ -367,8 +223,7 @@ def render_zoom_toolbar(prefix: str, default_auto: bool = False):
 
 
 st.set_page_config(page_title="Kalkulator IVNHSS", layout="wide")
-inject_high_contrast_css()
-register_high_contrast_altair_theme()
+inject_compact_toolbar_css()
 
 st.title("Kalkulator Koefisien Korelasi Diperumum pada IVNHSS")
 st.caption(
@@ -528,12 +383,9 @@ if "df_results" in st.session_state:
 
         zoom_selection = alt.selection_interval(bind="scales")
 
-        # Palet kontras tinggi (Okabe-Ito yang ramah buta warna & jelas di latar putih)
-        hc_palette = ["#0033A0", "#C81E1E", "#047857", "#B45309", "#6D28D9", "#0F766E"]
-
         chart_curve = (
             alt.Chart(df_delta_long)
-            .mark_line(strokeWidth=2.6)
+            .mark_line(strokeWidth=2.2)
             .encode(
                 x=alt.X(
                     "theta:Q",
@@ -545,11 +397,7 @@ if "df_results" in st.session_state:
                     title="Koefisien Korelasi (δ)",
                     scale=alt.Scale(domain=y_domain, zero=False),
                 ),
-                color=alt.Color(
-                    "Objek:N",
-                    title="Objek Alternatif",
-                    scale=alt.Scale(range=hc_palette),
-                ),
+                color=alt.Color("Objek:N", title="Objek Alternatif"),
                 tooltip=[
                     alt.Tooltip("Objek:N", title="Objek"),
                     alt.Tooltip("theta:Q", title="θ", format=".8f"),
@@ -569,11 +417,11 @@ if "df_results" in st.session_state:
             cross_points = (
                 alt.Chart(df_cross_plot)
                 .mark_point(
-                    size=145,
+                    size=130,
                     filled=True,
-                    color="#FACC15",
-                    stroke="#0F172A",
-                    strokeWidth=2.5,
+                    color="#ff1e56",
+                    stroke="#ffffff",
+                    strokeWidth=2.0,
                 )
                 .encode(
                     x=alt.X("theta:Q", scale=alt.Scale(domain=x_domain, nice=False)),
